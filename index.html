@@ -1,2907 +1,320 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PrintDwar — Smart Print Shop Management & Photo Studio</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-<style>
-  :root {
-    --ink: #0f172a;
-    --ink-soft: #334155;
-    --muted: #64748b;
-    --orange: #ea580c;
-    --orange-hover: #c2410c;
-    --orange-soft: rgba(234, 88, 12, 0.12);
-    --emerald: #0b6e4f;
-    --emerald-light: #10b981;
-    --emerald-soft: rgba(16, 185, 129, 0.12);
-    --navy: #1e293b;
-    --navy-deep: #0f172a;
-    --glass: rgba(255, 255, 255, 0.78);
-    --glass-strong: rgba(255, 255, 255, 0.92);
-    --border: rgba(255, 255, 255, 0.85);
-    --line: rgba(15, 23, 42, 0.09);
-    --shadow: 0 10px 30px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    --radius: 16px;
-    --sidebar-w: 244px;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; }
-  body {
-    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
-    color: var(--ink);
-    font-size: 14px;
-    line-height: 1.5;
-    background:
-      radial-gradient(circle at 8% 12%, rgba(16, 185, 129, 0.18), transparent 36%),
-      radial-gradient(circle at 92% 10%, rgba(234, 88, 12, 0.16), transparent 36%),
-      radial-gradient(circle at 52% 92%, rgba(56, 189, 248, 0.16), transparent 42%),
-      linear-gradient(135deg, #f0fdf4 0%, #f8fafc 48%, #fff7ed 100%);
-    background-attachment: fixed;
-    overflow-x: hidden;
-  }
-
-  /* Scrollbar */
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.16); border-radius: 99px; }
-
-  /* Layout Shell */
-  .app-shell { display: flex; min-height: 100vh; }
-  .hide { display: none !important; }
-
-  /* Sidebar */
-  .sidebar {
-    width: var(--sidebar-w);
-    flex-shrink: 0;
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border-right: 1px solid var(--border);
-    box-shadow: 4px 0 24px rgba(15, 23, 42, 0.04);
-    display: flex;
-    flex-direction: column;
-    position: fixed;
-    top: 0; left: 0; bottom: 0;
-    z-index: 60;
-    transition: transform 0.25s ease;
-  }
-
-  .sidebar-brand {
-    padding: 18px 18px 14px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border-bottom: 1px solid var(--line);
-  }
-  .brand-icon {
-    width: 34px; height: 34px; border-radius: 10px;
-    background: linear-gradient(135deg, var(--orange), #fb923c);
-    color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 16px;
-    box-shadow: 0 6px 14px rgba(234, 88, 12, 0.28);
-  }
-  .brand-text { font-size: 19px; font-weight: 800; letter-spacing: -0.5px; color: var(--ink); }
-  .brand-text span { color: var(--orange); }
-
-  .sidebar-nav {
-    flex: 1;
-    overflow-y: auto;
-    padding: 12px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  .nav-sep { height: 1px; background: var(--line); margin: 8px 8px; }
-  .nav-btn {
-    display: flex; align-items: center; gap: 10px;
-    width: 100%; border: 0; background: transparent;
-    padding: 10px 12px; border-radius: 11px;
-    font: inherit; font-weight: 600; font-size: 13.5px; color: var(--ink-soft);
-    cursor: pointer; text-align: left; transition: all 0.18s ease;
-  }
-  .nav-btn:hover { background: rgba(255, 255, 255, 0.8); color: var(--ink); }
-  .nav-btn.active {
-    background: var(--orange-soft);
-    color: var(--orange);
-    font-weight: 700;
-  }
-  .nav-badge {
-    margin-left: auto;
-    background: var(--orange);
-    color: #fff;
-    font-size: 11px;
-    font-weight: 700;
-    padding: 1px 7px;
-    border-radius: 99px;
-  }
-
-  .sidebar-footer {
-    padding: 12px;
-    border-top: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .free-badge {
-    background: linear-gradient(135deg, rgba(11, 110, 79, 0.12), rgba(16, 185, 129, 0.16));
-    border: 1px solid rgba(11, 110, 79, 0.2);
-    border-radius: 12px;
-    padding: 10px 12px;
-    font-size: 12px;
-  }
-  .free-badge b { color: var(--emerald); display: block; font-size: 12.5px; }
-  .free-badge span { color: var(--muted); font-size: 11px; }
-
-  /* Main Area */
-  .main-wrap {
-    flex: 1;
-    margin-left: var(--sidebar-w);
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  /* Top Header */
-  .top-header {
-    position: sticky;
-    top: 0;
-    z-index: 45;
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 24px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .header-left { display: flex; align-items: center; gap: 12px; }
-  .menu-toggle {
-    display: none; border: 1px solid var(--line); background: #fff;
-    width: 36px; height: 36px; border-radius: 10px; font-size: 18px; cursor: pointer;
-  }
-  .page-title-box h1 { font-size: 16.5px; font-weight: 800; line-height: 1.2; }
-  .page-title-box small { font-size: 12px; color: var(--muted); }
-
-  .header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .status-pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 6px 12px; border-radius: 99px;
-    background: var(--emerald-soft); border: 1px solid rgba(11, 110, 79, 0.22);
-    color: var(--emerald); font-size: 12px; font-weight: 700;
-  }
-  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald-light); }
-
-  .icon-btn {
-    position: relative;
-    width: 36px; height: 36px; border-radius: 10px;
-    border: 1px solid var(--line); background: rgba(255, 255, 255, 0.85);
-    display: grid; place-items: center; cursor: pointer; font-size: 15px;
-    transition: all 0.15s ease;
-  }
-  .icon-btn:hover { background: #fff; border-color: rgba(15, 23, 42, 0.2); }
-  .bell-dot {
-    position: absolute; top: 6px; right: 7px;
-    width: 7px; height: 7px; border-radius: 50%; background: var(--orange);
-  }
-
-  .lang-switch {
-    display: inline-flex; border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.85); border-radius: 10px; padding: 2px;
-  }
-  .lang-switch button {
-    border: 0; background: transparent; padding: 4px 9px; border-radius: 8px;
-    font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--muted);
-  }
-  .lang-switch button.active { background: var(--ink); color: #fff; }
-
-  .profile-btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 4px 10px 4px 5px; border-radius: 99px;
-    border: 1px solid var(--line); background: rgba(255, 255, 255, 0.9);
-    cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink);
-  }
-  .avatar {
-    width: 28px; height: 28px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--orange), #fb923c);
-    color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 800;
-  }
-
-  /* Dropdown Popovers */
-  .dropdown-wrap { position: relative; }
-  .dropdown-menu {
-    position: absolute; right: 0; top: calc(100% + 8px);
-    min-width: 250px; background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(20px); border: 1px solid var(--line);
-    border-radius: 14px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
-    padding: 12px; z-index: 80;
-  }
-  .dd-row {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 6px; border-radius: 8px; font-size: 13px;
-  }
-  .dd-btn {
-    width: 100%; text-align: left; border: 0; background: transparent;
-    padding: 9px 10px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 600;
-    cursor: pointer; color: var(--ink-soft); display: flex; align-items: center; gap: 8px;
-  }
-  .dd-btn:hover { background: rgba(15, 23, 42, 0.05); color: var(--ink); }
-
-  /* Content Container */
-  .page-content { padding: 22px 24px 48px; max-width: 1260px; width: 100%; margin: 0 auto; }
-
-  /* Glass Cards & Grids */
-  .card {
-    background: var(--glass);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px;
-    box-shadow: var(--shadow);
-    margin-bottom: 18px;
-  }
-  .card-title { font-size: 16px; font-weight: 800; margin-bottom: 4px; color: var(--ink); }
-  .card-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
-
-  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-  .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .flex-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-  /* Buttons */
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-    padding: 9px 16px; border-radius: 11px; border: 0;
-    font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
-    text-decoration: none; transition: all 0.18s ease;
-  }
-  .btn-primary {
-    background: linear-gradient(135deg, var(--orange), #f97316);
-    color: #fff; box-shadow: 0 6px 16px rgba(234, 88, 12, 0.24);
-  }
-  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(234, 88, 12, 0.32); }
-  .btn-emerald {
-    background: linear-gradient(135deg, var(--emerald), var(--emerald-light));
-    color: #fff; box-shadow: 0 6px 16px rgba(11, 110, 79, 0.22);
-  }
-  .btn-dark { background: var(--navy); color: #fff; }
-  .btn-dark:hover { background: var(--navy-deep); }
-  .btn-outline {
-    background: rgba(255, 255, 255, 0.88); color: var(--ink);
-    border: 1px solid var(--line);
-  }
-  .btn-outline:hover { background: #fff; border-color: rgba(15, 23, 42, 0.22); }
-  .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 9px; }
-  .btn-danger { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
-
-  /* Form Controls */
-  label.field { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-soft); margin-bottom: 10px; }
-  label.field span.hint { font-weight: 500; color: var(--muted); font-size: 11.5px; margin-left: 4px; }
-  input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="tel"], select, textarea {
-    width: 100%; margin-top: 4px; padding: 10px 12px;
-    border-radius: 10px; border: 1.5px solid var(--line);
-    background: rgba(255, 255, 255, 0.9); font: inherit; font-size: 13.5px; color: var(--ink);
-    outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-  input:focus, select:focus, textarea:focus {
-    border-color: var(--orange);
-    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
-    background: #fff;
-  }
-  input[type="file"] {
-    width: 100%; margin-top: 4px; padding: 8px;
-    border-radius: 10px; border: 1.5px dashed rgba(15, 23, 42, 0.2);
-    background: rgba(255, 255, 255, 0.65); font-size: 12.5px; cursor: pointer;
-  }
-
-  /* Toggle Switch */
-  .switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
-  .switch input { opacity: 0; width: 0; height: 0; }
-  .slider {
-    position: absolute; cursor: pointer; inset: 0;
-    background: #cbd5e1; border-radius: 99px; transition: 0.2s;
-  }
-  .slider:before {
-    content: ""; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px;
-    background: #fff; border-radius: 50%; transition: 0.2s;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-  }
-  .switch input:checked + .slider { background: var(--emerald-light); }
-  .switch input:checked + .slider:before { transform: translateX(18px); }
-
-  /* Dashboard Specific */
-  .stats-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr 2.6fr;
-    gap: 14px;
-    margin-bottom: 18px;
-  }
-  .stat-glass {
-    background: var(--glass-strong);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 18px;
-    box-shadow: var(--shadow);
-    display: flex; align-items: center; gap: 14px;
-  }
-  .stat-icon {
-    width: 44px; height: 44px; border-radius: 12px;
-    display: grid; place-items: center; font-size: 20px; flex-shrink: 0;
-  }
-  .stat-val { font-size: 26px; font-weight: 800; line-height: 1.1; }
-  .stat-lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
-
-  .earnings-navy {
-    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-    color: #fff;
-    border-radius: var(--radius);
-    padding: 18px 22px;
-    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 12px;
-    align-items: center;
-  }
-  .earn-col { border-right: 1px solid rgba(255, 255, 255, 0.1); padding-right: 10px; }
-  .earn-col:last-child { border-right: 0; padding-right: 0; }
-  .earn-col small { color: #94a3b8; font-size: 11.5px; font-weight: 600; display: block; margin-bottom: 4px; }
-  .earn-col b { font-size: 21px; font-weight: 800; }
-  .earn-col.pending small, .earn-col.pending b { color: #fb923c; }
-
-  .progress-bar-bg { height: 7px; background: rgba(15, 23, 42, 0.08); border-radius: 99px; overflow: hidden; margin-top: 8px; }
-  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--orange), #fb923c); border-radius: 99px; transition: width 0.3s ease; }
-
-  /* Tabs / Pills */
-  .pill-tabs { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-  .pill-tab {
-    padding: 7px 14px; border-radius: 99px; border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.8); font: inherit; font-size: 12.5px; font-weight: 700;
-    color: var(--ink-soft); cursor: pointer;
-  }
-  .pill-tab.active { background: var(--orange); color: #fff; border-color: var(--orange); }
-
-  /* Order Cards */
-  .order-item {
-    background: rgba(255, 255, 255, 0.88);
-    border: 1px solid var(--line);
-    border-left: 4px solid var(--orange);
-    border-radius: 14px;
-    padding: 14px 16px;
-    margin-bottom: 10px;
-    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-  }
-  .order-item.st-ready { border-left-color: #2563eb; }
-  .order-item.st-done { border-left-color: var(--emerald-light); }
-  .order-item.st-cancelled { border-left-color: #ef4444; opacity: 0.72; }
-  .badge {
-    display: inline-block; padding: 2px 8px; border-radius: 99px;
-    font-size: 11px; font-weight: 700; text-transform: uppercase;
-  }
-  .badge-new { background: var(--orange-soft); color: var(--orange); }
-  .badge-ready { background: rgba(37, 99, 235, 0.12); color: #2563eb; }
-  .badge-done { background: var(--emerald-soft); color: var(--emerald); }
-  .badge-cancelled { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
-  .file-tag {
-    display: inline-block; padding: 2px 7px; border-radius: 6px;
-    background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 800; margin-right: 6px;
-  }
-
-  /* Print Studio Workspace */
-  .studio-layout {
-    display: grid;
-    grid-template-columns: 270px 1fr 220px;
-    gap: 14px;
-    align-items: start;
-  }
-  .studio-canvas-wrap {
-    background: #e2e8f0;
-    border-radius: 14px;
-    padding: 20px;
-    min-height: 520px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    overflow: auto;
-    position: relative;
-  }
-  .studio-sheet {
-    background: #fff;
-    box-shadow: 0 12px 34px rgba(15, 23, 42, 0.18);
-    position: relative;
-    transition: transform 0.2s ease;
-    transform-origin: top center;
-    overflow: hidden;
-  }
-  .studio-dropzone {
-    position: absolute; inset: 14px;
-    border: 2px dashed #cbd5e1; border-radius: 10px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    color: var(--muted); cursor: pointer; text-align: center; padding: 16px;
-  }
-  .studio-dropzone:hover { border-color: var(--orange); background: rgba(234, 88, 12, 0.03); }
-  .layout-opt {
-    border: 1.5px solid var(--line); border-radius: 11px; padding: 10px;
-    background: rgba(255, 255, 255, 0.9); cursor: pointer; margin-bottom: 8px;
-    transition: all 0.15s ease;
-  }
-  .layout-opt:hover, .layout-opt.active { border-color: var(--orange); background: #fff7ed; }
-
-  /* Editing Tools & Templates */
-  .tool-card {
-    background: var(--glass-strong); border: 1px solid var(--border);
-    border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
-    display: flex; flex-direction: column;
-  }
-  .tool-banner { height: 100px; display: grid; place-items: center; font-size: 38px; }
-  .tool-body { padding: 16px; flex: 1; display: flex; flex-direction: column; }
-  .tool-body h3 { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
-  .tool-body p { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; flex: 1; }
-
-  .checkerboard {
-    background: repeating-conic-gradient(#e2e8f0 0% 25%, #ffffff 0% 50%) 50% / 16px 16px;
-    border-radius: 12px; border: 1px dashed #94a3b8; padding: 12px; text-align: center;
-  }
-
-  /* Poster Designs Grid */
-  .poster-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-  .poster-thumb {
-    border: 2px solid var(--line); border-radius: 12px; padding: 8px;
-    text-align: center; cursor: pointer; background: #fff; position: relative;
-    transition: all 0.15s ease;
-  }
-  .poster-thumb.active { border-color: var(--orange); box-shadow: 0 4px 14px rgba(234, 88, 12, 0.18); }
-  .poster-thumb .mini-box { height: 54px; border-radius: 8px; margin-bottom: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 800; }
-  .poster-thumb span { font-size: 11.5px; font-weight: 700; display: block; }
-
-  /* Live Poster Preview Sheet */
-  .poster-sheet {
-    width: 100%; max-width: 390px; margin: 0 auto;
-    border-radius: 16px; overflow: hidden;
-    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16);
-    border: 1px solid var(--line);
-    text-align: center; padding: 26px 22px;
-    background: #fff; color: var(--ink);
-  }
-  .poster-qr-box {
-    background: #fff; padding: 14px; border-radius: 16px;
-    display: inline-block; margin: 14px 0;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
-  }
-
-  /* Auth & Wizard Overlay */
-  .full-screen-view {
-    min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    padding: 24px;
-  }
-  .auth-grid {
-    max-width: 960px; width: 100%; display: grid; grid-template-columns: 1.1fr 1fr; gap: 36px; align-items: center;
-  }
-  .wizard-card { max-width: 820px; width: 100%; }
-  .step-dots { display: flex; justify-content: center; gap: 28px; margin-bottom: 22px; }
-  .step-dot { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
-  .step-dot.active { color: var(--orange); }
-  .step-dot span {
-    width: 26px; height: 26px; border-radius: 50%; border: 2px solid currentColor;
-    display: grid; place-items: center; font-size: 12px;
-  }
-  .step-dot.done span { background: var(--orange); color: #fff; border-color: var(--orange); }
-
-  /* Payment Radio Cards */
-  .radio-card {
-    border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px;
-    margin-bottom: 8px; cursor: pointer; display: flex; align-items: flex-start; gap: 10px;
-    background: rgba(255, 255, 255, 0.85);
-  }
-  .radio-card.active { border-color: var(--emerald-light); background: rgba(16, 185, 129, 0.06); }
-
-  /* Modal & Toast */
-  .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(6px); z-index: 100;
-    display: flex; align-items: center; justify-content: center; padding: 16px;
-  }
-  .modal-box {
-    background: #fff; border-radius: 18px; max-width: 460px; width: 100%;
-    padding: 24px; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
-    position: relative;
-  }
-  .toast-container {
-    position: fixed; bottom: 20px; right: 20px; z-index: 120;
-    display: flex; flex-direction: column; gap: 8px;
-  }
-  .toast {
-    background: var(--navy); color: #fff; padding: 12px 16px; border-radius: 12px;
-    font-size: 13px; font-weight: 600; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
-    display: flex; align-items: center; gap: 8px; animation: slideIn 0.2s ease;
-  }
-  @keyframes slideIn { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-
-  /* Printable Area */
-  .template-preview-sheet {
-    background: #fff; color: #0f172a; border: 1px solid #cbd5e1;
-    border-radius: 10px; padding: 28px; min-height: 440px;
-    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
-  }
-
-  /* Responsive */
-  @media (max-width: 1024px) {
-    .stats-row { grid-template-columns: 1fr 1fr; }
-    .earnings-navy { grid-column: 1 / -1; grid-template-columns: repeat(2, 1fr); }
-    .studio-layout { grid-template-columns: 1fr; }
-    .grid-4 { grid-template-columns: repeat(2, 1fr); }
-  }
-  @media (max-width: 820px) {
-    .sidebar { transform: translateX(-100%); }
-    .sidebar.open { transform: translateX(0); }
-    .main-wrap { margin-left: 0; }
-    .menu-toggle { display: grid; place-items: center; }
-    .grid-2, .grid-3, .auth-grid { grid-template-columns: 1fr; }
-    .poster-grid { grid-template-columns: repeat(2, 1fr); }
-    .top-header { padding: 10px 14px; }
-    .page-content { padding: 14px 12px 40px; }
-  }
-
-  /* Clean Print Isolation */
-  @media print {
-    body { background: #fff !important; }
-    body * { visibility: hidden; }
-    #printMount, #printMount * { visibility: visible; }
-    #printMount {
-      position: fixed; left: 0; top: 0; width: 100%;
-      background: #fff; padding: 0; margin: 0;
-    }
-  }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PrintDwar — QR Print Shop & Studio</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs" type="module"></script>
+  <script src="config.js"></script>
 </head>
 <body>
-
-<!-- Dedicated Print Mount (only this prints during window.print()) -->
-<div id="printMount" class="hide"></div>
-
-<!-- Toast Container -->
-<div id="toastContainer" class="toast-container"></div>
-
-<!-- QR Quick Modal -->
-<div id="qrModal" class="modal-backdrop hide" onclick="if(event.target===this) closeModal('qrModal')">
-  <div class="modal-box" style="text-align:center">
-    <h2 style="margin-bottom:4px" id="modalShopName">Shop QR Code</h2>
-    <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Customers scan this QR to send files directly to your Print Orders.</p>
-    <div id="modalQrBox" style="display:inline-block;padding:12px;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:14px"></div>
-    <div class="flex-row" style="justify-content:center">
-      <button class="btn btn-primary btn-sm" onclick="closeModal('qrModal'); navigate('qr')">Customize Poster</button>
-      <button class="btn btn-outline btn-sm" onclick="copyShopLink()">Copy Link</button>
-      <button class="btn btn-outline btn-sm" onclick="closeModal('qrModal')">Close</button>
-    </div>
-  </div>
-</div>
-
-<!-- ==================== AUTH SCREEN ==================== -->
-<div id="authScreen" class="full-screen-view hide">
-  <div class="auth-grid">
-    <div>
-      <div class="status-pill" style="margin-bottom:14px;background:var(--orange-soft);color:var(--orange);border-color:rgba(234,88,12,0.25)">
-        <span class="status-dot" style="background:var(--orange)"></span> 100% FREE FOREVER · SHOP OWNER PANEL
+  <div id="appRoot" class="shell">
+    <!-- Sidebar (hidden on unauthenticated entry / public customer view) -->
+    <aside id="sidebar" class="sidebar hidden">
+      <div class="brand">PrintDwar <span class="pill">FREE</span></div>
+      <nav class="nav">
+        <button data-tab="dashboard" class="active">Dashboard</button>
+        <button data-tab="orders">Print Orders <span id="navBadge" class="badge">0</span></button>
+        <button data-tab="studio">Print Studio</button>
+        <button data-tab="tools">Editing Tools</button>
+        <button data-tab="qr">Shop QR Code</button>
+        <button data-tab="settings">Shop Settings</button>
+        <button data-tab="guides">Guides</button>
+        <button data-tab="top">Top Shops</button>
+      </nav>
+      <div class="sidebar-foot">
+        <a id="waSupportLink" class="wa-btn" target="_blank" rel="noopener">
+          WhatsApp Support (Aakash Yadav)
+        </a>
+        <div class="tiny">Auto-delete active after print</div>
       </div>
-      <h1 style="font-size:40px;font-weight:800;line-height:1.1;margin-bottom:14px;letter-spacing:-1px">
-        Create your <span style="color:var(--orange)">shop QR code.</span>
-      </h1>
-      <p style="color:var(--ink-soft);margin-bottom:22px;font-size:15px">
-        Start receiving print orders from customers without WhatsApp clutter. Free Print Studio, Background Remover, and Ready Templates included.
-      </p>
-      <div class="card" style="padding:14px 16px;margin-bottom:10px">
-        <b>01 · Zero Commission & Free Forever</b>
-        <p style="font-size:12.5px;color:var(--muted)">Direct UPI payments and browser-based tools with no paid APIs.</p>
-      </div>
-      <div class="card" style="padding:14px 16px;margin-bottom:10px">
-        <b>02 · Print Studio & AI Background Remover</b>
-        <p style="font-size:12.5px;color:var(--muted)">Passport sheets, Aadhaar front-back, Biodata & 8 ready templates.</p>
-      </div>
-      <div class="card" style="padding:14px 16px">
-        <b>03 · Live Order Queue & Hindi Voice Alerts</b>
-        <p style="font-size:12.5px;color:var(--muted)">Hear "Naya order aaya hai" the moment a customer sends a file.</p>
-      </div>
-    </div>
+    </aside>
 
-    <div class="card" style="padding:28px">
-      <div class="flex-row" style="margin-bottom:16px">
-        <div class="brand-icon">P</div>
-        <div class="brand-text">Print<span>Dwar</span></div>
-      </div>
-      <h2 style="font-size:20px;margin-bottom:4px" id="authHeading">Sign in to your shop</h2>
-      <p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Manage your shop QR, print orders, and photo studio.</p>
-
-      <div class="pill-tabs" style="margin-bottom:16px;width:100%">
-        <button class="pill-tab active" id="tabSignIn" onclick="setAuthMode('signin')" style="flex:1">Sign in</button>
-        <button class="pill-tab" id="tabCreate" onclick="setAuthMode('create')" style="flex:1">Create account</button>
-      </div>
-
-      <form onsubmit="handleAuthSubmit(event)">
-        <label class="field">Email address
-          <input type="email" id="authEmail" placeholder="you@example.com" required value="akash@printdwar.in">
-        </label>
-        <label class="field">Password
-          <input type="password" id="authPass" placeholder="••••••••" minlength="6" required value="123456">
-        </label>
-        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px" id="authSubmitBtn">Sign in</button>
-      </form>
-
-      <div style="text-align:center;margin:14px 0;font-size:12px;color:var(--muted)">OR</div>
-      <button class="btn btn-outline" style="width:100%" onclick="enterApp(false)">⚡ Instant Demo Dashboard (Akash E-Mitra)</button>
-      <button class="btn btn-outline" style="width:100%;margin-top:8px" onclick="openWizard()">🛠️ Run 3-Step Shop Setup Wizard</button>
-    </div>
-  </div>
-</div>
-
-<!-- ==================== 3-STEP SETUP WIZARD ==================== -->
-<div id="wizardScreen" class="full-screen-view hide">
-  <div class="wizard-card">
-    <div class="step-dots">
-      <div class="step-dot active" id="wDot1"><span>1</span> Shop Details</div>
-      <div class="step-dot" id="wDot2"><span>2</span> Print Prices</div>
-      <div class="step-dot" id="wDot3"><span>3</span> Shop Ready</div>
-    </div>
-
-    <!-- Step 1 -->
-    <div id="wStep1" class="card grid-2" style="padding:28px">
-      <div>
-        <small style="color:var(--orange);font-weight:800">WELCOME TO PRINTDWAR</small>
-        <h2 style="font-size:22px;margin:4px 0 14px">Let's set up your print shop</h2>
-        <label class="field">Shop name <span class="hint">Required</span>
-          <input type="text" id="wShopName" placeholder="e.g. Akash E-Mitra & Print Hub">
-        </label>
-        <label class="field">Owner name
-          <input type="text" id="wOwnerName" placeholder="Akash Yadav">
-        </label>
-        <label class="field">Shop WhatsApp / mobile
-          <input type="tel" id="wPhone" placeholder="+91 98765 43210">
-        </label>
-        <div class="grid-2">
-          <label class="field">Shop address
-            <input type="text" id="wAddr" placeholder="Main Market, Nagar">
-          </label>
-          <label class="field">City
-            <input type="text" id="wCity" placeholder="Bharatpur">
-          </label>
+    <div class="main-wrap">
+      <header id="topbar" class="topbar hidden">
+        <div>
+          <strong id="topTitle">Dashboard</strong>
+          <small id="topDate" class="muted"></small>
         </div>
-        <button class="btn btn-primary" style="width:100%;margin-top:8px" onclick="wizardNext(2)">Continue →</button>
-      </div>
-      <div style="background:rgba(255,247,237,0.7);border-radius:14px;padding:24px;display:flex;flex-direction:column;justify-content:center">
-        <div style="font-size:44px;margin-bottom:10px">🖨️</div>
-        <small style="color:var(--orange);font-weight:800">A SIMPLE START</small>
-        <h3 style="margin:4px 0 8px">Your counter, ready for QR orders.</h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:14px">We'll create one QR code for your shop. Customers scan it to send PDFs or photos instantly.</p>
-        <div style="font-size:12.5px;margin-bottom:6px">✅ <b>No printer app needed</b> — print right from your browser.</div>
-        <div style="font-size:12.5px">✅ <b>100% Free tools</b> — Passport, ID Card & AI BG Remover.</div>
-      </div>
-    </div>
-
-    <!-- Step 2 -->
-    <div id="wStep2" class="card grid-2 hide" style="padding:28px">
-      <div>
-        <small style="color:var(--orange);font-weight:800">STEP 2 · PRINT PRICES</small>
-        <h2 style="font-size:22px;margin:4px 0 14px">Set your printing charges</h2>
-        <label class="radio-card" style="margin-bottom:14px">
-          <input type="checkbox" id="wFreePrint" onchange="updateWizardCalc()">
-          <div><b>We don't charge for prints</b><br><small style="color:var(--muted)">For schools, offices and organisations.</small></div>
-        </label>
-        <div class="grid-2">
-          <label class="field">⬛ Black &amp; White (₹/page)
-            <input type="number" id="wBw" value="2" step="0.5" min="0" oninput="updateWizardCalc()">
-          </label>
-          <label class="field">🌈 Colour (₹/page)
-            <input type="number" id="wCol" value="10" step="0.5" min="0" oninput="updateWizardCalc()">
-          </label>
+        <div class="top-actions">
+          <button id="langToggle" class="btn ghost">EN / हिं</button>
+          <button id="voiceToggle" class="btn ghost">Voice: ON</button>
+          <button id="logoutBtn" class="btn ghost">Log out</button>
         </div>
-        <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px 12px;font-size:12.5px;margin:10px 0 16px" id="wCalcExample">
-          Example: 5-page PDF, B&amp;W, 1 copy = ₹10.00
+      </header>
+
+      <!-- 1. BLANK-SLATE AUTH SCREEN -->
+      <section id="authView" class="auth-card">
+        <div class="auth-left">
+          <div class="pill">100% FREE · NO TRIAL LOCK</div>
+          <h1>Create your shop QR code.</h1>
+          <p class="muted">Sign up or continue with Google to start with a clean, blank shop workspace.</p>
+          <ol class="steps-list">
+            <li><b>01</b> Shop details & QR link</li>
+            <li><b>02</b> Default print rates</li>
+            <li><b>03</b> Auto-deleted customer orders</li>
+          </ol>
         </div>
-        <div class="flex-row">
-          <button class="btn btn-outline" onclick="wizardNext(1)">← Back</button>
-          <button class="btn btn-primary" style="flex:1" onclick="finishWizard()">Create My Shop →</button>
-        </div>
-      </div>
-      <div style="background:rgba(240,253,244,0.7);border-radius:14px;padding:24px;display:flex;flex-direction:column;justify-content:center">
-        <div style="font-size:44px;margin-bottom:10px">💰</div>
-        <small style="color:var(--emerald);font-weight:800">CLEAR PRICES, NO SURPRISES</small>
-        <h3 style="margin:4px 0 8px">Customers know the cost before they send.</h3>
-        <p style="font-size:13px;color:var(--muted)">You can also configure double-sided rates, A3 printing, and UPI QR anytime in Shop Settings.</p>
-      </div>
-    </div>
-
-    <!-- Step 3 -->
-    <div id="wStep3" class="card hide" style="padding:32px;text-align:center">
-      <div style="width:46px;height:46px;border-radius:50%;background:var(--emerald-soft);color:var(--emerald);display:grid;place-items:center;font-size:22px;margin:0 auto 10px">✓</div>
-      <small style="color:var(--emerald);font-weight:800">SETUP COMPLETE</small>
-      <h2 style="font-size:26px;margin:4px 0 6px">Your shop is ready!</h2>
-      <p style="color:var(--muted);margin-bottom:20px">Customers can now scan your QR code and send print orders to <b id="wReadyName"></b>.</p>
-      <div class="flex-row" style="justify-content:center;gap:24px;margin-bottom:20px">
-        <div id="wReadyQr" style="padding:12px;background:#fff;border:1px solid var(--line);border-radius:14px"></div>
-        <div style="display:flex;flex-direction:column;gap:8px;min-width:210px">
-          <button class="btn btn-outline" onclick="downloadQrPng('wReadyQr')">⬇️ Download QR Code</button>
-          <button class="btn btn-outline" onclick="enterApp(true); navigate('qr')">🖨️ Print QR Poster</button>
-          <button class="btn btn-outline" onclick="copyWhatsAppMsg()">💬 Share on WhatsApp</button>
-          <button class="btn btn-outline" onclick="copyShopLink()">🔗 Copy Shop Link</button>
-        </div>
-      </div>
-      <button class="btn btn-primary" style="padding:12px 28px" onclick="enterApp(true)">Go to Dashboard →</button>
-    </div>
-  </div>
-</div>
-
-<!-- ==================== MAIN APP SHELL ==================== -->
-<div id="mainApp" class="app-shell">
-  <!-- Mobile Drawer Backdrop -->
-  <div id="drawerBackdrop" class="modal-backdrop hide" style="z-index:55" onclick="toggleSidebar(false)"></div>
-
-  <!-- Left Sidebar -->
-  <aside id="sidebar" class="sidebar">
-    <div class="sidebar-brand">
-      <div class="brand-icon">P</div>
-      <div class="brand-text">Print<span>Dwar</span></div>
-    </div>
-
-    <nav class="sidebar-nav">
-      <button class="nav-btn active" data-view="dashboard" onclick="navigate('dashboard')">📊 <span data-i18n="nav_dash">Dashboard</span></button>
-      <button class="nav-btn" data-view="orders" onclick="navigate('orders')">🧾 <span data-i18n="nav_orders">Print Orders</span> <span class="nav-badge" id="navOrderBadge">0</span></button>
-      <button class="nav-btn" data-view="studio" onclick="navigate('studio')">🖼️ <span data-i18n="nav_studio">Print Studio</span></button>
-      <button class="nav-btn" data-view="tools" onclick="navigate('tools')">✨ <span data-i18n="nav_tools">Editing Tools</span></button>
-      <button class="nav-btn" data-view="qr" onclick="navigate('qr')">📱 <span data-i18n="nav_qr">Shop QR Code</span></button>
-      <div class="nav-sep"></div>
-      <button class="nav-btn" data-view="settings" onclick="navigate('settings')">⚙️ <span data-i18n="nav_settings">Shop Settings</span></button>
-      <button class="nav-btn" data-view="guides" onclick="navigate('guides')">📖 <span data-i18n="nav_guides">Guides</span></button>
-      <button class="nav-btn" data-view="topshops" onclick="navigate('topshops')">🏆 <span data-i18n="nav_top">Top Shops</span></button>
-      <div class="nav-sep"></div>
-      <button class="nav-btn" data-view="customer" onclick="navigate('customer')" style="color:var(--emerald)">📲 <span>Customer Order View</span></button>
-    </nav>
-
-    <div class="sidebar-footer">
-      <button class="nav-btn" style="padding:7px 10px;font-size:12.5px" onclick="toast('⭐ Thank you for rating PrintDwar 5/5!')">⭐ Rate PrintDwar</button>
-      <button class="nav-btn" style="padding:7px 10px;font-size:12.5px;color:var(--emerald)" onclick="copyWhatsAppMsg()">💬 WhatsApp Support</button>
-      <div class="free-badge">
-        <b>100% Free Forever</b>
-        <span>No trial limits · Browser-based</span>
-      </div>
-    </div>
-  </aside>
-
-  <!-- Right Content Column -->
-  <div class="main-wrap">
-    <!-- Top Header -->
-    <header class="top-header">
-      <div class="header-left">
-        <button class="menu-toggle" onclick="toggleSidebar(true)">☰</button>
-        <div class="page-title-box">
-          <h1 id="topPageTitle">Dashboard</h1>
-          <small id="topDateStr"></small>
-        </div>
-      </div>
-
-      <div class="header-right">
-        <span class="status-pill"><span class="status-dot"></span> Quick Print Ready</span>
-
-        <button class="icon-btn" title="Shop Settings" onclick="navigate('settings')">⚙️</button>
-
-        <!-- Sound Quick Dropdown -->
-        <div class="dropdown-wrap">
-          <button class="icon-btn" title="Sound Alerts" onclick="toggleDropdown('ddSound')">🔊</button>
-          <div id="ddSound" class="dropdown-menu hide">
-            <div style="font-weight:800;font-size:13px;margin-bottom:6px;padding:0 6px">Hindi Voice &amp; Sound Alerts</div>
-            <div class="dd-row">
-              <span>🔔 New order</span>
-              <label class="switch"><input type="checkbox" id="topSndNew" onchange="syncSoundSetting('new', this.checked)"><span class="slider"></span></label>
-            </div>
-            <div class="dd-row">
-              <span>🖨️ Printing started</span>
-              <label class="switch"><input type="checkbox" id="topSndStart" onchange="syncSoundSetting('start', this.checked)"><span class="slider"></span></label>
-            </div>
-            <div class="dd-row">
-              <span>✅ Print done</span>
-              <label class="switch"><input type="checkbox" id="topSndDone" onchange="syncSoundSetting('done', this.checked)"><span class="slider"></span></label>
-            </div>
-            <button class="btn btn-outline btn-sm" style="width:100%;margin-top:8px" onclick="playAlert('new', true)">🔊 Test Voice ("Naya order aaya hai")</button>
+        <div class="auth-right glass">
+          <div class="tabs-inline">
+            <button id="tabSignin" class="active">Sign in</button>
+            <button id="tabSignup">Create account</button>
           </div>
-        </div>
-
-        <!-- Bell Dropdown -->
-        <div class="dropdown-wrap">
-          <button class="icon-btn" title="Notifications" onclick="toggleDropdown('ddBell')">🔔<span class="bell-dot" id="bellDot"></span></button>
-          <div id="ddBell" class="dropdown-menu hide">
-            <div class="flex-between" style="margin-bottom:8px">
-              <b style="font-size:13px">Notifications</b>
-              <button class="btn btn-outline btn-sm" onclick="markAllRead()">Mark all read</button>
-            </div>
-            <div id="notifList" style="font-size:12.5px;color:var(--muted)"></div>
-          </div>
-        </div>
-
-        <!-- Language Switch -->
-        <div class="lang-switch">
-          <button id="langEn" class="active" onclick="setLang('en')">EN</button>
-          <button id="langHi" onclick="setLang('hi')">हिं</button>
-        </div>
-
-        <!-- Profile Dropdown -->
-        <div class="dropdown-wrap">
-          <button class="profile-btn" onclick="toggleDropdown('ddProfile')">
-            <span class="avatar" id="topAvatar">AE</span>
-            <span id="topShopShort">Akash E-Mitra</span> ▾
-          </button>
-          <div id="ddProfile" class="dropdown-menu hide">
-            <div style="padding:6px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:6px">
-              <b id="ddShopName" style="display:block;font-size:13.5px"></b>
-              <small id="ddOwnerName" style="color:var(--muted)"></small>
-            </div>
-            <button class="dd-btn" onclick="closeAllDropdowns(); navigate('settings')">⚙️ Shop Settings</button>
-            <button class="dd-btn" onclick="closeAllDropdowns(); openWizard()">🛠️ Re-run Setup Wizard</button>
-            <button class="dd-btn" onclick="closeAllDropdowns(); navigate('customer')">📲 Test Customer Page</button>
-            <div class="nav-sep"></div>
-            <button class="dd-btn" style="color:#dc2626" onclick="closeAllDropdowns(); openAuth()">🚪 Sign Out / Login Screen</button>
-          </div>
-        </div>
-      </div>
-    </header>
-
-    <!-- ==================== DYNAMIC VIEWS ==================== -->
-    <main class="page-content">
-
-      <!-- 1. DASHBOARD VIEW -->
-      <section id="view-dashboard" class="view-sec">
-        <div class="flex-between" style="margin-bottom:16px">
-          <h2 style="font-size:24px;font-weight:800;letter-spacing:-0.5px" id="dashGreeting">Good evening, Akash E-Mitra!</h2>
-          <button class="btn btn-outline" onclick="openQrModal()">📱 View my QR</button>
-        </div>
-
-        <!-- 6-Stat Row -->
-        <div class="stats-row">
-          <div class="stat-glass">
-            <div class="stat-icon" style="background:var(--orange-soft);color:var(--orange)">🧾</div>
-            <div>
-              <div class="stat-lbl" data-i18n="stat_new">New Orders</div>
-              <div class="stat-val" id="dStatNew">0</div>
-            </div>
-          </div>
-          <div class="stat-glass">
-            <div class="stat-icon" style="background:var(--emerald-soft);color:var(--emerald)">📦</div>
-            <div>
-              <div class="stat-lbl" data-i18n="stat_ready">Ready for Pickup</div>
-              <div class="stat-val" id="dStatReady">0</div>
-            </div>
-          </div>
-          <div class="earnings-navy">
-            <div class="earn-col"><small data-i18n="earn_today">Today's earnings</small><b id="dEarnToday">₹0.00</b></div>
-            <div class="earn-col"><small data-i18n="earn_yest">Yesterday</small><b id="dEarnYest">₹0.00</b></div>
-            <div class="earn-col"><small data-i18n="earn_month">This month</small><b id="dEarnMonth">₹0.00</b></div>
-            <div class="earn-col pending"><small data-i18n="earn_pend">Pending payments ↗</small><b id="dEarnPend">₹0.00</b></div>
-          </div>
-        </div>
-
-        <!-- Setup Progress Card -->
-        <div class="card">
-          <div class="flex-between">
-            <div>
-              <b id="setupProgressText">Shop setup · 4 of 5 complete</b>
-              <span style="color:var(--orange);font-weight:800;margin-left:8px" id="setupProgressPct">80%</span>
-              <button class="btn btn-outline btn-sm" style="margin-left:8px" onclick="document.getElementById('setupChecklist').classList.toggle('hide')">Show steps</button>
-            </div>
-            <button class="btn btn-primary btn-sm" onclick="navigate('qr')">⬇️ Download My Free Poster</button>
-          </div>
-          <div class="progress-bar-bg"><div class="progress-bar-fill" id="setupProgressFill" style="width:80%"></div></div>
-          <div id="setupChecklist" class="hide" style="margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;font-size:12.5px">
-            <div>✅ Shop profile created</div>
-            <div>✅ B&amp;W &amp; Colour rates set</div>
-            <div>✅ UPI ID configured</div>
-            <div>✅ QR code generated</div>
-            <div>⬜ Print &amp; paste counter poster</div>
-          </div>
-        </div>
-
-        <!-- Print Order Queue Preview -->
-        <div class="card">
-          <div class="flex-between" style="margin-bottom:12px">
-            <h3 class="card-title" style="margin:0">Print order queue</h3>
-            <div class="flex-row">
-              <button class="btn btn-emerald btn-sm" onclick="simulateOrder()">⚡ Simulate Test Order</button>
-              <button class="btn btn-outline btn-sm" onclick="navigate('orders')">View All Orders →</button>
-            </div>
-          </div>
-          <div id="dashQueueBox"></div>
-        </div>
-
-        <!-- Quick Actions -->
-        <h3 style="font-size:14px;font-weight:800;margin-bottom:10px;color:var(--ink-soft)">Quick actions</h3>
-        <div class="grid-2" style="margin-bottom:18px">
-          <div class="card flex-between" style="margin:0;cursor:pointer" onclick="navigate('studio')">
-            <div class="flex-row">
-              <div class="stat-icon" style="background:rgba(99,102,241,0.12);color:#4f46e5">🖼️</div>
-              <div><b>Print Studio</b><br><small style="color:var(--muted)">Create passport photos and ID layouts</small></div>
-            </div>
-            <span>→</span>
-          </div>
-          <div class="card flex-between" style="margin:0;cursor:pointer" onclick="navigate('qr')">
-            <div class="flex-row">
-              <div class="stat-icon" style="background:var(--orange-soft);color:var(--orange)">📱</div>
-              <div><b>Shop QR</b><br><small style="color:var(--muted)">Download or customize your 8 poster themes</small></div>
-            </div>
-            <span>→</span>
-          </div>
-        </div>
-
-        <!-- Public Top Shops Promotion -->
-        <div class="card flex-between" style="background:linear-gradient(135deg, rgba(255,247,237,0.85), rgba(255,255,255,0.85))">
-          <label class="flex-row" style="cursor:pointer;font-size:13px">
-            <input type="checkbox" id="chkPublicTop" checked onchange="togglePublicTop(this.checked)" style="width:16px;height:16px;accent-color:var(--orange)">
-            <div>
-              <b>Show my shop on the public Top Shops list</b><br>
-              <small style="color:var(--muted)">Free promotion: your shop name, city and completed order count are highlighted.</small>
-            </div>
-          </label>
-          <button class="btn btn-outline btn-sm" onclick="navigate('topshops')">See the list →</button>
-        </div>
-      </section>
-
-      <!-- 2. PRINT ORDERS VIEW -->
-      <section id="view-orders" class="view-sec hide">
-        <div class="card">
-          <div class="flex-between" style="margin-bottom:14px">
-            <div class="pill-tabs" id="orderFilterTabs">
-              <button class="pill-tab active" onclick="setOrderFilter('all', this)">All orders</button>
-              <button class="pill-tab" onclick="setOrderFilter('new', this)">New</button>
-              <button class="pill-tab" onclick="setOrderFilter('ready', this)">Ready</button>
-              <button class="pill-tab" onclick="setOrderFilter('done', this)">Done</button>
-              <button class="pill-tab" onclick="setOrderFilter('cancelled', this)">Cancelled</button>
-            </div>
-            <div style="min-width:230px;flex:1;max-width:320px">
-              <input type="text" id="orderSearch" placeholder="🔍 Search token, customer, or file..." oninput="renderOrdersList()" style="margin:0">
-            </div>
-          </div>
-          <div id="ordersListBox"></div>
-        </div>
-
-        <!-- Try It Test Card -->
-        <div class="card flex-between">
-          <div>
-            <h3 class="card-title">Try it: send yourself a test order</h3>
-            <p class="card-sub" style="margin-bottom:12px">Scan this QR with your phone or click Simulate to test the live order queue &amp; Hindi voice alert.</p>
-            <div class="flex-row">
-              <button class="btn btn-primary btn-sm" onclick="simulateOrder()">⚡ Simulate Customer Order</button>
-              <button class="btn btn-outline btn-sm" onclick="navigate('customer')">📲 Open Customer Page</button>
-              <button class="btn btn-outline btn-sm" onclick="navigate('qr')">⬇️ Save QR poster as PDF</button>
-            </div>
-          </div>
-          <div style="text-align:center">
-            <div id="ordersMiniQr" style="padding:8px;background:#fff;border:1px solid var(--line);border-radius:12px;display:inline-block"></div>
-            <div style="font-size:11.5px;font-weight:700;margin-top:4px" id="ordersMiniQrName"></div>
-          </div>
-        </div>
-
-        <!-- How print orders work -->
-        <h3 style="font-size:15px;font-weight:800;margin-bottom:10px">How print orders work</h3>
-        <div class="grid-4">
-          <div class="card" style="padding:14px"><div style="font-size:28px;margin-bottom:6px">📱</div><b>1. Scan the shop QR</b><p style="font-size:12px;color:var(--muted)">Customers scan your counter QR code with any camera.</p></div>
-          <div class="card" style="padding:14px"><div style="font-size:28px;margin-bottom:6px">📄</div><b>2. Upload a file</b><p style="font-size:12px;color:var(--muted)">Choose PDF or photo, set copies, B&amp;W/Colour &amp; paper.</p></div>
-          <div class="card" style="padding:14px"><div style="font-size:28px;margin-bottom:6px">💳</div><b>3. Review and submit</b><p style="font-size:12px;color:var(--muted)">See live total ₹, pay via UPI or counter, and submit.</p></div>
-          <div class="card" style="padding:14px"><div style="font-size:28px;margin-bottom:6px">🖨️</div><b>4. Print and collect</b><p style="font-size:12px;color:var(--muted)">Order rings with Hindi alert. Print &amp; mark ready.</p></div>
-        </div>
-      </section>
-
-      <!-- 3. PRINT STUDIO VIEW -->
-      <section id="view-studio" class="view-sec hide">
-        <!-- Top Toolbar -->
-        <div class="card flex-between" style="padding:12px 16px;margin-bottom:14px">
-          <div class="flex-row">
-            <select id="stPaper" onchange="renderStudio()" style="width:auto;margin:0;padding:7px 10px">
-              <option value="a4">A4 (210 × 297 mm)</option>
-              <option value="a3">A3 (297 × 420 mm)</option>
-              <option value="6x4">6 × 4 Photo</option>
-              <option value="legal">Legal</option>
-            </select>
-            <button class="btn btn-outline btn-sm" id="stOrientBtn" onclick="toggleStudioOrient()">📄 Portrait</button>
-            <button class="btn btn-outline btn-sm" onclick="clearStudio()">+ New</button>
-          </div>
-          <div class="flex-row">
-            <button class="btn btn-outline btn-sm" onclick="zoomStudio(-0.1)">−</button>
-            <span id="stZoomLbl" style="font-size:12.5px;font-weight:700;min-width:48px;text-align:center">100%</span>
-            <button class="btn btn-outline btn-sm" onclick="zoomStudio(0.1)">+</button>
-            <button class="btn btn-outline btn-sm" onclick="downloadStudioPng()">⬇️ Download PNG</button>
-            <button class="btn btn-primary btn-sm" onclick="printStudioSheet()">🖨️ Print this page</button>
-          </div>
-        </div>
-
-        <div class="studio-layout">
-          <!-- Left Panel -->
-          <div class="card" style="padding:14px">
-            <div class="pill-tabs" style="margin-bottom:12px;width:100%">
-              <button class="pill-tab active" onclick="setStudioTab('layouts', this)" style="flex:1;padding:6px 4px;font-size:11.5px">Layouts</button>
-              <button class="pill-tab" onclick="setStudioTab('photo', this)" style="flex:1;padding:6px 4px;font-size:11.5px">Photo</button>
-              <button class="pill-tab" onclick="setStudioTab('passport', this)" style="flex:1;padding:6px 4px;font-size:11.5px">Passport</button>
-              <button class="pill-tab" onclick="setStudioTab('text', this)" style="flex:1;padding:6px 4px;font-size:11.5px">Text</button>
-            </div>
-
-            <!-- Subtab: Layouts -->
-            <div id="stTab-layouts">
-              <div class="layout-opt active" onclick="setStudioLayout('passport', 8, this)">
-                <b>Passport Photos (35 × 45 mm)</b>
-                <div class="flex-row" style="margin-top:6px;gap:4px">
-                  <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); setStudioLayout('passport', 4)">4</button>
-                  <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); setStudioLayout('passport', 6)">6</button>
-                  <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); setStudioLayout('passport', 8)">8</button>
-                  <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); setStudioLayout('passport', 12)">12</button>
-                  <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); setStudioLayout('passport', 16)">16</button>
-                </div>
-              </div>
-              <div class="layout-opt" onclick="setStudioLayout('id_fb', 2, this)">
-                <b>🪪 Aadhaar / ID Front-Back</b><br><small style="color:var(--muted)">Side-by-side real size (85.6 × 54 mm)</small>
-              </div>
-              <div class="layout-opt" onclick="setStudioLayout('id_stack', 2, this)">
-                <b>🪪 ID Card Stacked</b><br><small style="color:var(--muted)">Front above Back</small>
-              </div>
-              <div class="layout-opt" onclick="setStudioLayout('id_8', 8, this)">
-                <b>🪪 ID Card · 8 Copies</b><br><small style="color:var(--muted)">Full A4 sheet of 8 cards</small>
-              </div>
-              <div class="layout-opt" onclick="setStudioLayout('photo_2x2', 6, this)">
-                <b>📸 Photo · 2 × 2 in</b><br><small style="color:var(--muted)">US / Visa square photo</small>
-              </div>
-              <div class="layout-opt" onclick="setStudioLayout('stamp', 16, this)">
-                <b>🏷️ Stamp Photo (20 × 25 mm)</b><br><small style="color:var(--muted)">16 mini stamp photos</small>
-              </div>
-              <div class="layout-opt" onclick="setStudioLayout('full', 1, this)">
-                <b>📄 Document / Photo Full Page</b><br><small style="color:var(--muted)">Fills printable A4 area</small>
-              </div>
-            </div>
-
-            <!-- Subtab: Photo -->
-            <div id="stTab-photo" class="hide">
-              <label class="field">Upload Front / Main Photo
-                <input type="file" id="stFile1" accept="image/*" onchange="loadStudioImg(1, this.files[0])">
-              </label>
-              <label class="field">Upload Back Photo (for ID Cards)
-                <input type="file" id="stFile2" accept="image/*" onchange="loadStudioImg(2, this.files[0])">
-              </label>
-              <button class="btn btn-outline btn-sm" style="width:100%;margin-bottom:10px" onclick="rotateStudioImg()">↻ Rotate 90°</button>
-              <label class="field">Brightness: <span id="stBriVal">100%</span>
-                <input type="range" id="stBri" min="50" max="160" value="100" oninput="renderStudio()">
-              </label>
-              <label class="field">Contrast: <span id="stConVal">100%</span>
-                <input type="range" id="stCon" min="50" max="180" value="100" oninput="renderStudio()">
-              </label>
-            </div>
-
-            <!-- Subtab: Passport -->
-            <div id="stTab-passport" class="hide">
-              <label class="field">Photo Background Fill
-                <select id="stBgFill" onchange="renderStudio()">
-                  <option value="#ffffff">White</option>
-                  <option value="#dbeafe">Light Blue</option>
-                  <option value="#1d4ed8">Royal Blue</option>
-                  <option value="#f1f5f9">Light Grey</option>
-                </select>
-              </label>
-              <label class="flex-row" style="font-size:13px;margin-top:8px">
-                <input type="checkbox" id="stBorder" checked onchange="renderStudio()"> Show thin photo border
-              </label>
-            </div>
-
-            <!-- Subtab: Text -->
-            <div id="stTab-text" class="hide">
-              <label class="field">Custom Sheet Header / Text
-                <input type="text" id="stCustomText" placeholder="e.g. Name / Date" oninput="renderStudio()">
-              </label>
-              <label class="field">Text Color
-                <input type="color" id="stTextColor" value="#0f172a" onchange="renderStudio()" style="height:36px;padding:2px">
-              </label>
-            </div>
-          </div>
-
-          <!-- Center Canvas Workspace -->
-          <div>
-            <div class="studio-canvas-wrap">
-              <div id="studioSheet" class="studio-sheet" style="width:420px;height:594px">
-                <div id="studioDropzone" class="studio-dropzone" onclick="document.getElementById('stFile1').click()">
-                  <div style="font-size:32px;color:var(--orange);margin-bottom:6px">+</div>
-                  <b>Add photo or ID image</b>
-                  <small>Click to upload or press Ctrl+V to paste</small>
-                </div>
-                <canvas id="studioCanvas" class="hide" style="width:100%;height:100%;display:block"></canvas>
-              </div>
-            </div>
-            <div class="flex-between" style="margin-top:10px;font-size:12px;color:var(--muted)">
-              <div class="flex-row">
-                <b id="stPageInfo">Page 1 / 1</b>
-                <button class="btn btn-outline btn-sm" onclick="addStudioPage()">+ Add page</button>
-                <button class="btn btn-outline btn-sm" onclick="toast('Page duplicated in print queue!')">Duplicate page</button>
-              </div>
-              <span id="stDimLbl">A4 · 210 × 297 mm</span>
-            </div>
-          </div>
-
-          <!-- Right Panel -->
-          <div class="card" style="padding:14px">
-            <h3 style="font-size:14px;font-weight:800;margin-bottom:10px">Page Options</h3>
-            <label class="flex-row" style="font-size:13px;margin-bottom:12px;cursor:pointer">
-              <input type="checkbox" id="stCutLines" checked onchange="renderStudio()"> Print cutting lines
-            </label>
-            <label class="field">Margin (px)
-              <input type="range" id="stMargin" min="8" max="40" value="18" oninput="renderStudio()">
-            </label>
-            <label class="field">Gap between photos
-              <input type="range" id="stGap" min="4" max="24" value="10" oninput="renderStudio()">
-            </label>
-            <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px;font-size:12px;margin-top:12px">
-              <b style="color:var(--orange)">Printing tip</b>
-              <p style="color:var(--ink-soft);margin-top:4px">In the print dialog choose the same paper, set Scale to <b>100% (Actual size)</b> and turn off headers &amp; footers.</p>
-            </div>
+          <button id="googleBtn" class="btn secondary full">Continue with Google</button>
+          <form id="authForm" class="stack">
+            <input id="authName" class="hidden" placeholder="Your name (optional)" autocomplete="name" />
+            <input id="authEmail" type="email" placeholder="you@example.com" required autocomplete="email" />
+            <input id="authPassword" type="password" placeholder="Password (6+ chars)" minlength="6" required autocomplete="current-password" />
+            <button id="authSubmit" class="btn primary full" type="submit">Sign in</button>
+          </form>
+          <div class="auth-foot">
+            <a id="authWaLink" target="_blank" rel="noopener">Need help? WhatsApp Aakash Yadav</a>
           </div>
         </div>
       </section>
 
-      <!-- 4. EDITING TOOLS HUB -->
-      <section id="view-tools" class="view-sec hide">
-        <!-- Main Hub -->
-        <div id="toolsHub">
-          <div class="flex-between" style="margin-bottom:14px">
-            <h2 style="font-size:20px;font-weight:800">What would you like to do?</h2>
-            <span class="status-pill">🔒 Files stay on this computer</span>
-          </div>
-
-          <div class="grid-4" style="margin-bottom:20px">
-            <div class="tool-card">
-              <div class="tool-banner" style="background:#ffedd5">📄</div>
-              <div class="tool-body">
-                <h3>Auto Crop &amp; Scan</h3>
-                <p>Crop, straighten &amp; clean a document photo into a sharp A4 scan.</p>
-                <button class="btn btn-primary btn-sm" onclick="openSubTool('sub-scan')">Open tool →</button>
-              </div>
-            </div>
-            <div class="tool-card">
-              <div class="tool-banner" style="background:#ede9fe">🪪</div>
-              <div class="tool-body">
-                <h3>Print Studio</h3>
-                <p>Fit passport photos or both sides of an ID card on one A4 sheet.</p>
-                <button class="btn btn-dark btn-sm" onclick="navigate('studio')">Open studio →</button>
-              </div>
-            </div>
-            <div class="tool-card">
-              <div class="tool-banner" style="background:#d1fae5">✨</div>
-              <div class="tool-body">
-                <h3>Background Remover</h3>
-                <p>Free AI &amp; instant plain-colour remover. Replace with white or blue.</p>
-                <button class="btn btn-dark btn-sm" onclick="openSubTool('sub-bg')">Remove background →</button>
-              </div>
-            </div>
-            <div class="tool-card">
-              <div class="tool-banner" style="background:#fce7f3">💌</div>
-              <div class="tool-body">
-                <h3>Ready Templates</h3>
-                <p>Create Biodata, Shaadi Card, Resume, Letters, Notices &amp; save PDF.</p>
-                <button class="btn btn-dark btn-sm" onclick="openSubTool('sub-templates')">See 8 templates →</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- More Shop Tools -->
-          <h3 style="font-size:15px;font-weight:800;margin-bottom:10px">More shop tools</h3>
+      <!-- 2. 3-STEP SETUP WIZARD (for newly created blank accounts) -->
+      <section id="setupView" class="glass card hidden">
+        <div class="wizard-steps">
+          <span class="step active" data-s="1">01 Shop Details</span>
+          <span class="step" data-s="2">02 Print Prices</span>
+          <span class="step" data-s="3">03 Shop Ready</span>
+        </div>
+        <div id="step1" class="stack">
+          <h2>Let's set up your print shop</h2>
+          <input id="setShopName" placeholder="Shop name (e.g. City Print & Stationery)" required />
+          <input id="setOwner" placeholder="Owner name" />
+          <input id="setPhone" placeholder="WhatsApp / mobile (optional)" />
           <div class="grid-2">
-            <!-- Rate List Maker -->
-            <div class="card">
-              <h3 class="card-title">📋 Rate List Maker</h3>
-              <p class="card-sub">A4/A3 rate list for printing, photocopy, CSC/E-Mitra services &amp; lamination.</p>
-              <input type="text" id="rlTitle" value="Print &amp; E-Mitra Rate List">
-              <textarea id="rlBody" rows="4">B&amp;W Print (Single) — ₹2 / page
-B&amp;W Print (Double) — ₹3 / sheet
-Colour Print (A4) — ₹10 / page
-Passport Photo (8 pcs) — ₹50
-Aadhaar / PAN Lamination — ₹30</textarea>
-              <button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="printRateListTool()">🖨️ Print Rate List</button>
-            </div>
+            <input id="setAddress" placeholder="Street or area" />
+            <input id="setCity" placeholder="City" />
+          </div>
+          <button id="toStep2" class="btn primary">Continue →</button>
+        </div>
+        <div id="step2" class="stack hidden">
+          <h2>Set your printing charges</h2>
+          <div class="grid-2">
+            <label>Black & White ₹/page <input id="setBw" type="number" step="0.5" value="2" /></label>
+            <label>Colour ₹/page <input id="setColor" type="number" step="0.5" value="10" /></label>
+          </div>
+          <div class="row">
+            <button id="backStep1" class="btn ghost">← Back</button>
+            <button id="finishSetup" class="btn primary">Create My Shop →</button>
+          </div>
+        </div>
+        <div id="step3" class="stack hidden center">
+          <h2>Your shop is ready!</h2>
+          <div id="setupQr"></div>
+          <p id="setupUrl" class="mono"></p>
+          <div class="row center">
+            <button id="copySetupUrl" class="btn ghost">Copy Shop Link</button>
+            <button id="goDashboard" class="btn primary">Go to Dashboard →</button>
+          </div>
+        </div>
+      </section>
 
-            <!-- Print Price Calculator -->
-            <div class="card">
-              <h3 class="card-title">🧮 Print Price Calculator</h3>
-              <p class="card-sub">Work out customer total with double-sided &amp; bulk discounts.</p>
-              <div class="grid-3">
-                <label class="field">Pages<input type="number" id="calcP" value="10" min="1" oninput="runCalc()"></label>
-                <label class="field">Copies<input type="number" id="calcC" value="1" min="1" oninput="runCalc()"></label>
-                <label class="field">Rate (₹)<input type="number" id="calcR" value="2" step="0.5" oninput="runCalc()"></label>
+      <!-- 3. WORKSPACE TABS -->
+      <main id="workspace" class="hidden">
+        <!-- Dashboard -->
+        <section id="tab-dashboard" class="tab-panel">
+          <div class="hero-row glass">
+            <div>
+              <h2 id="shopGreeting">Welcome</h2>
+              <p class="muted">Live queue with automatic post-print file removal.</p>
+            </div>
+            <div class="row">
+              <button class="btn ghost" onclick="openCustomerPreview()">Open Customer QR Page</button>
+              <button class="btn primary" onclick="switchTab('qr')">Download Poster</button>
+            </div>
+          </div>
+          <div class="stats-grid">
+            <div class="stat glass"><small>New Orders</small><div id="stNew" class="num">0</div></div>
+            <div class="stat glass"><small>Ready for Pickup</small><div id="stReady" class="num">0</div></div>
+            <div class="stat dark"><small>Today's Earnings</small><div id="stToday" class="num">₹0.00</div></div>
+            <div class="stat dark"><small>Yesterday</small><div id="stYest" class="num">₹0.00</div></div>
+            <div class="stat dark"><small>This Month</small><div id="stMonth" class="num">₹0.00</div></div>
+            <div class="stat dark"><small>Pending Payments</small><div id="stPending" class="num">₹0.00</div></div>
+          </div>
+          <div id="dashQueue" class="stack"></div>
+        </section>
+
+        <!-- Print Orders -->
+        <section id="tab-orders" class="tab-panel hidden">
+          <div class="toolbar glass">
+            <div class="row">
+              <button class="chip active" data-filter="all">All</button>
+              <button class="chip" data-filter="new">New</button>
+              <button class="chip" data-filter="ready">Ready</button>
+              <button class="chip" data-filter="done">Completed</button>
+              <button class="chip" data-filter="cancelled">Cancelled</button>
+            </div>
+            <input id="orderSearch" placeholder="Search token or file..." />
+          </div>
+          <div id="ordersList" class="stack"></div>
+        </section>
+
+        <!-- Print Studio (PDF.js + Passport/ID Layouts + Cutting Lines) -->
+        <section id="tab-studio" class="tab-panel hidden">
+          <div class="studio-grid">
+            <div class="glass card">
+              <h3>Layouts & Input</h3>
+              <input id="studioFile" type="file" accept="application/pdf,image/*" multiple />
+              <div id="pdfPagePicker" class="hidden">
+                <label>PDF Pages (e.g. 1,2 or leave blank for all)
+                  <input id="pdfPagesInput" placeholder="1-3" />
+                </label>
+                <button id="renderPdfBtn" class="btn ghost full">Render PDF Pages</button>
               </div>
               <div class="grid-2">
-                <label class="field">Bulk Discount (%)<input type="number" id="calcD" value="0" min="0" max="50" oninput="runCalc()"></label>
-                <div style="display:flex;align-items:center;padding-top:12px">
-                  <b id="calcOut" style="font-size:20px;color:var(--emerald)">Total: ₹20.00</b>
-                </div>
-              </div>
-            </div>
-
-            <!-- PDF Merge & Rotate -->
-            <div class="card">
-              <h3 class="card-title">📑 PDF Merge &amp; Rotate</h3>
-              <p class="card-sub">Combine multiple PDFs or rotate pages right in your browser.</p>
-              <input type="file" id="pdfMergeFiles" accept=".pdf" multiple>
-              <div class="flex-row" style="margin-top:8px">
-                <select id="pdfRot" style="width:auto;margin:0"><option value="0">Rotate 0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
-                <button class="btn btn-emerald btn-sm" onclick="mergePdfs()">Merge &amp; Download PDF</button>
-              </div>
-            </div>
-
-            <!-- Image Compressor -->
-            <div class="card">
-              <h3 class="card-title">🗜️ Image Compressor</h3>
-              <p class="card-sub">Reduce photo file size for online government forms (KB).</p>
-              <input type="file" id="compFile" accept="image/*">
-              <div class="flex-row" style="margin-top:8px">
-                <label style="font-size:12px;font-weight:700">Quality: <span id="compQVal">70%</span>
-                  <input type="range" id="compQ" min="10" max="95" value="70" oninput="document.getElementById('compQVal').textContent=this.value+'%'">
+                <label>Layout
+                  <select id="studioLayout">
+                    <option value="passport-8">Passport 8 (35×45mm)</option>
+                    <option value="passport-12">Passport 12 (35×45mm)</option>
+                    <option value="id-8">ID Card 8 Copies</option>
+                    <option value="id-pair">Aadhaar / ID Front-Back</option>
+                    <option value="stamp">Stamp Photos (20×25mm)</option>
+                    <option value="doc-fit">Document / Photo (A4)</option>
+                  </select>
                 </label>
-                <button class="btn btn-emerald btn-sm" onclick="compressImage()">Compress &amp; Download</button>
+                <label>Paper
+                  <select id="studioPaper">
+                    <option value="A4">A4 (210×297mm)</option>
+                    <option value="A3">A3 (297×420mm)</option>
+                  </select>
+                </label>
+              </div>
+              <label><input id="studioCutLines" type="checkbox" checked /> Print cutting lines</label>
+              <div class="row">
+                <button id="studioExportPng" class="btn ghost">Download PNG</button>
+                <button id="studioPrint" class="btn primary">Print Sheet</button>
               </div>
             </div>
-          </div>
-        </div>
-
-        <!-- SUB-TOOL 1: AUTO CROP & SCAN -->
-        <div id="sub-scan" class="hide">
-          <button class="btn btn-outline btn-sm" style="margin-bottom:12px" onclick="openSubTool('hub')">← Back to Tools</button>
-          <div class="card grid-2">
-            <div>
-              <h2 class="card-title">📄 Auto Crop &amp; Scan (Clean Document)</h2>
-              <p class="card-sub">Turn dark mobile photos of documents or Aadhaar cards into crisp white scans.</p>
-              <label class="field">Upload Document / Card Photo
-                <input type="file" id="scanInput" accept="image/*" onchange="loadScanImg(this.files[0])">
-              </label>
-              <div class="flex-row" style="margin-bottom:12px">
-                <button class="btn btn-primary btn-sm" onclick="applyCleanScanPreset()">⚡ 1-Click Clean B&amp;W Scan</button>
-                <button class="btn btn-outline btn-sm" onclick="resetScanFilters()">Reset</button>
-              </div>
-              <label class="field">Contrast: <span id="scConLbl">150%</span><input type="range" id="scCon" min="80" max="240" value="150" oninput="renderScanPreview()"></label>
-              <label class="field">Brightness: <span id="scBriLbl">110%</span><input type="range" id="scBri" min="70" max="160" value="110" oninput="renderScanPreview()"></label>
-              <label class="field">Edge Crop %: <span id="scCropLbl">0%</span><input type="range" id="scCrop" min="0" max="25" value="0" oninput="renderScanPreview()"></label>
-              <label class="flex-row" style="font-size:13px;margin:8px 0 14px"><input type="checkbox" id="scGray" checked onchange="renderScanPreview()"> Grayscale (B&amp;W Ink Saver)</label>
-              <div class="flex-row">
-                <button class="btn btn-emerald btn-sm" onclick="downloadScanImg()">⬇️ Download Clean Scan</button>
-                <button class="btn btn-primary btn-sm" onclick="printScanImg()">🖨️ Print A4 Scan</button>
-              </div>
-            </div>
-            <div class="checkerboard" style="display:flex;align-items:center;justify-content:center;min-height:320px">
-              <canvas id="scanCanvas" style="max-width:100%;max-height:380px;border-radius:8px"></canvas>
+            <div class="glass card center">
+              <canvas id="studioCanvas" width="794" height="1123"></canvas>
             </div>
           </div>
-        </div>
+        </section>
 
-        <!-- SUB-TOOL 2: BACKGROUND REMOVER -->
-        <div id="sub-bg" class="hide">
-          <button class="btn btn-outline btn-sm" style="margin-bottom:12px" onclick="openSubTool('hub')">← Back to Tools</button>
-          <div class="card grid-2">
-            <div>
-              <h2 class="card-title">✨ Free Background Remover</h2>
-              <p class="card-sub">100% browser-based. Choose instant plain-colour removal or free AI cutout.</p>
-              <label class="field">Choose a photo (JPG, PNG, WebP)
-                <input type="file" id="bgFile" accept="image/*" onchange="previewBgOriginal(this.files[0])">
-              </label>
-              <label class="field">Replacement Background Colour
-                <div class="flex-row" style="margin-top:6px">
-                  <button class="btn btn-outline btn-sm" onclick="setBgFill('transparent')">Transparent</button>
-                  <button class="btn btn-outline btn-sm" onclick="setBgFill('#ffffff')">White</button>
-                  <button class="btn btn-outline btn-sm" style="background:#dbeafe" onclick="setBgFill('#dbeafe')">Light Blue</button>
-                  <button class="btn btn-outline btn-sm" style="background:#1d4ed8;color:#fff" onclick="setBgFill('#1d4ed8')">Royal Blue</button>
-                  <button class="btn btn-outline btn-sm" style="background:#dc2626;color:#fff" onclick="setBgFill('#dc2626')">Red</button>
-                  <input type="color" id="bgCustomColor" value="#ffffff" onchange="setBgFill(this.value)" style="width:36px;height:30px;padding:2px;margin:0">
-                </div>
-              </label>
-              <label class="field">Plain-BG Sensitivity: <span id="bgTolLbl">42</span>
-                <input type="range" id="bgTol" min="10" max="140" value="42" oninput="document.getElementById('bgTolLbl').textContent=this.value">
-              </label>
-              <div class="flex-row" style="margin-top:10px">
-                <button class="btn btn-primary" onclick="runFastBgRemove()">⚡ Fast Remove (Plain BG)</button>
-                <button class="btn btn-dark" id="btnAiBg" onclick="runAiBgRemove()">🤖 AI Auto Remove (Free)</button>
-              </div>
-              <p id="bgStatus" style="font-size:12.5px;color:var(--emerald);font-weight:600;margin-top:10px"></p>
-            </div>
-            <div>
-              <div class="checkerboard" style="min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center">
-                <img id="bgResultImg" class="hide" style="max-height:280px;border-radius:8px">
-                <div id="bgPlaceholder" style="color:var(--muted);font-size:13px">Upload a photo to preview result here</div>
-              </div>
-              <div id="bgActions" class="flex-row hide" style="margin-top:10px;justify-content:center">
-                <button class="btn btn-emerald btn-sm" onclick="downloadBgResult()">⬇️ Download PNG</button>
-                <button class="btn btn-primary btn-sm" onclick="sendBgToStudio()">🖼️ Send to Print Studio</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- SUB-TOOL 3: READY TEMPLATES (ALL 8) -->
-        <div id="sub-templates" class="hide">
-          <div class="flex-between" style="margin-bottom:12px">
-            <button class="btn btn-outline btn-sm" onclick="openSubTool('hub')">← Back to Tools</button>
-            <div class="pill-tabs">
-              <button class="pill-tab active" id="tplLangEn" onclick="setTplLang('en')">English</button>
-              <button class="pill-tab" id="tplLangHi" onclick="setTplLang('hi')">हिंदी</button>
-            </div>
-          </div>
-
-          <div id="tplGrid" class="grid-4">
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('biodata')"><div style="font-size:28px;margin-bottom:6px">💍</div><b>Marriage Biodata</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Photo, personal &amp; family details, decorative border.</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('shaadi')"><div style="font-size:28px;margin-bottom:6px">🪔</div><b>Shaadi Card (folding)</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Ganesh ji header, couple &amp; baraat programme.</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('invite')"><div style="font-size:28px;margin-bottom:6px">💌</div><b>Invitation Card</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Engagement, Griha Pravesh or Birthday (A5 2-per-A4).</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('resume')"><div style="font-size:28px;margin-bottom:6px">📄</div><b>Resume / CV</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Clean one-page resume with education table.</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('letter')"><div style="font-size:28px;margin-bottom:6px">✉️</div><b>Application Letters</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Leave, Bank KYC, TC, Electricity/Water, Lost Doc.</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('condolence')"><div style="font-size:28px;margin-bottom:6px">🕯️</div><b>Shraddhanjali Card</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Uthavna / Terahvi condolence card (A5 2-per-A4).</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('project')"><div style="font-size:28px;margin-bottom:6px">📘</div><b>Project Front Page</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">School/college cover page with subject &amp; student info.</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-            <div class="card" style="cursor:pointer;margin:0" onclick="openTemplate('notice')"><div style="font-size:28px;margin-bottom:6px">📢</div><b>Shop Notice / Poster</b><p style="font-size:12px;color:var(--muted);margin:4px 0 8px">Big clear A4 notices: UPI, Closed Today, No Credit.</p><span style="color:var(--orange);font-size:12px;font-weight:700">Open →</span></div>
-          </div>
-
-          <!-- Template Editor -->
-          <div id="tplEditor" class="card grid-2 hide" style="margin-top:14px">
-            <div>
-              <div class="flex-between" style="margin-bottom:10px">
-                <h3 id="tplEditorTitle" class="card-title" style="margin:0">Template Editor</h3>
-                <button class="btn btn-outline btn-sm" onclick="document.getElementById('tplEditor').classList.add('hide'); document.getElementById('tplGrid').classList.remove('hide')">All Templates</button>
-              </div>
-              <div id="tplFormFields"></div>
-              <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="printTemplatePreview()">🖨️ Print / Save as PDF</button>
-            </div>
-            <div>
-              <div id="tplPreviewBox" class="template-preview-sheet"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 5. SHOP QR CODE & POSTER DESIGNER -->
-      <section id="view-qr" class="view-sec hide">
-        <div class="pill-tabs" style="margin-bottom:14px">
-          <button class="pill-tab active" id="qrTabPoster" onclick="setQrSubTab('poster')">📱 QR Poster</button>
-          <button class="pill-tab" id="qrTabRate" onclick="setQrSubTab('ratelist')">📋 Rate List Poster <span class="badge badge-new" style="margin-left:4px">NEW</span></button>
-        </div>
-
-        <!-- Customer Link Bar -->
-        <div class="card flex-between" style="padding:14px 18px">
-          <div>
-            <small style="color:var(--muted);font-weight:700">Customer link in your QR</small>
-            <div id="qrShopLinkText" style="color:var(--orange);font-weight:700;font-size:13px;word-break:break-all"></div>
-          </div>
-          <div class="flex-row">
-            <button class="btn btn-outline btn-sm" onclick="navigate('customer')">Open customer page ↗</button>
-            <button class="btn btn-outline btn-sm" onclick="copyShopLink()">Copy link</button>
-            <button class="btn btn-outline btn-sm" onclick="copyWhatsAppMsg()">Copy WhatsApp message</button>
-          </div>
-        </div>
-
-        <div class="grid-2" style="align-items:start">
-          <!-- Left Controls -->
-          <div class="card">
-            <h3 class="card-title">Poster design (8 themes)</h3>
-            <div class="poster-grid" id="posterThemeGrid"></div>
-
-            <label class="field">Shop name (biggest on poster)
-              <input type="text" id="pShopName" oninput="updatePosterPreview()">
-            </label>
-            <label class="field">Shop logo (optional)
-              <input type="file" id="pLogoFile" accept="image/*" onchange="loadPosterLogo(this.files[0])">
-            </label>
-            <label class="field">Services line
-              <input type="text" id="pServices" value="PDF · Photos · Aadhaar · Forms · Resume" oninput="updatePosterPreview()">
-            </label>
-            <div class="grid-2">
-              <label class="field">Poster language
-                <select id="pLang" onchange="updatePosterPreview()">
-                  <option value="en">English</option>
-                  <option value="hi">हिंदी (Hindi)</option>
-                  <option value="hinglish">Hinglish</option>
+        <!-- Editing Tools (AI + Fast BG Remover & Auto Crop) -->
+        <section id="tab-tools" class="tab-panel hidden">
+          <div class="grid-2">
+            <div class="glass card">
+              <h3>Background Remover (AI + Fast Fallback)</h3>
+              <input id="bgInput" type="file" accept="image/*" />
+              <div class="grid-2">
+                <select id="bgMode">
+                  <option value="ai">AI Remove (Client-side)</option>
+                  <option value="color">Fast Color Key (Offline)</option>
                 </select>
-              </label>
-              <label class="field">Paper size
-                <select id="pPaper" onchange="updatePosterPreview()">
-                  <option value="A4">A4 (210 × 297 mm)</option>
-                  <option value="A5">A5 (Counter Stand)</option>
-                  <option value="A3">A3 (Wall Poster)</option>
-                </select>
-              </label>
+                <input id="bgFill" type="color" value="#ffffff" title="Replacement background" />
+              </div>
+              <button id="runBgRemove" class="btn primary">Remove Background</button>
+              <canvas id="bgCanvas" class="preview-canvas"></canvas>
             </div>
-            <div class="flex-row" style="margin:6px 0 12px">
-              <label class="flex-row" style="font-size:12.5px;cursor:pointer"><input type="checkbox" id="pLandscape" onchange="updatePosterPreview()"> Landscape</label>
-              <label class="flex-row" style="font-size:12.5px;cursor:pointer"><input type="checkbox" id="pInkSaver" onchange="updatePosterPreview()"> Ink saver (black &amp; white)</label>
-            </div>
-            <label class="field">Contact details (optional)
-              <input type="text" id="pContact" placeholder="e.g. Call 98xxxxxx10 · Open 9 am to 8 pm" oninput="updatePosterPreview()">
-            </label>
-            <label class="field">Customer instructions (optional)
-              <input type="text" id="pInstr" placeholder="e.g. Pay via UPI at counter" oninput="updatePosterPreview()">
-            </label>
-            <button class="btn btn-outline btn-sm" onclick="resetPosterCustom()">Reset customization</button>
-          </div>
-
-          <!-- Right Live Preview -->
-          <div>
-            <div class="flex-row" style="margin-bottom:12px">
-              <button class="btn btn-primary" style="flex:1" onclick="printQrPoster()">🖨️ Print / Save Poster PDF</button>
-              <button class="btn btn-outline" onclick="downloadQrPng('posterQrCode')">⬇️ Download QR PNG</button>
-            </div>
-            <div id="livePosterSheet" class="poster-sheet">
-              <img id="livePosterLogo" class="hide" style="max-height:54px;margin:0 auto 8px;display:block">
-              <h2 id="livePosterShop" style="font-size:22px;font-weight:800;margin-bottom:2px"></h2>
-              <div id="livePosterServices" style="font-size:12px;opacity:0.85;margin-bottom:14px"></div>
-              <div id="livePosterHeadline" style="font-size:26px;font-weight:800;margin-bottom:4px">Scan to print</div>
-              <div class="poster-qr-box"><div id="posterQrCode"></div></div>
-              <div id="livePosterRates" class="hide" style="margin:10px 0;padding:10px;border-radius:10px;background:rgba(255,255,255,0.92);color:#0f172a;font-size:12.5px;text-align:left"></div>
-              <div id="livePosterSteps" style="font-size:12px;font-weight:700;margin-top:6px">Scan QR → Upload file → Collect print</div>
-              <div id="livePosterSub" style="font-size:11px;opacity:0.8;margin-top:4px">Not a payment QR · No app or WhatsApp needed</div>
-              <div id="livePosterContact" style="font-size:11.5px;font-weight:700;margin-top:8px"></div>
-              <div id="livePosterInstr" style="font-size:11px;opacity:0.85;margin-top:2px"></div>
-              <div style="margin-top:14px;font-size:12px;font-weight:800;opacity:0.9">🖨️ PrintDwar</div>
+            <div class="glass card">
+              <h3>Auto Crop & Document Scan</h3>
+              <input id="scanInput" type="file" accept="image/*" />
+              <label>Contrast <input id="scanContrast" type="range" min="100" max="260" value="175" /></label>
+              <button id="runScan" class="btn primary">Clean Scan</button>
+              <canvas id="scanCanvas" class="preview-canvas"></canvas>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- 6. SHOP SETTINGS VIEW -->
-      <section id="view-settings" class="view-sec hide">
-        <div class="card" style="background:linear-gradient(135deg, rgba(255,247,237,0.85), rgba(255,255,255,0.85))">
-          <div class="flex-between">
-            <div><b>Shop setup: 3 of 3 done</b> <span class="badge badge-done" style="margin-left:6px">Active</span></div>
-            <button class="btn btn-primary btn-sm" onclick="saveAllSettings()">💾 Save All Settings</button>
+        <!-- Shop QR Code (8 Poster Themes + Ink Saver) -->
+        <section id="tab-qr" class="tab-panel hidden">
+          <div class="grid-2">
+            <div class="glass card stack">
+              <h3>Poster Customization</h3>
+              <select id="posterTheme">
+                <option value="signature">Signature</option>
+                <option value="midnight">Midnight</option>
+                <option value="ticket">Counter Ticket</option>
+                <option value="digital">Digital Seva</option>
+                <option value="wall">Wall Poster</option>
+                <option value="studio">Studio</option>
+                <option value="phone">Phone to Print</option>
+                <option value="campus">Campus</option>
+              </select>
+              <input id="posterLogo" type="file" accept="image/*" />
+              <input id="posterServices" placeholder="Services (e.g. PDF · Photo · Aadhaar)" />
+              <label><input id="posterInkSaver" type="checkbox" /> Ink saver (Black & White)</label>
+              <div class="row">
+                <button id="copyQrLink" class="btn ghost">Copy Link</button>
+                <button id="printPoster" class="btn primary">Print Poster</button>
+              </div>
+            </div>
+            <div id="posterPreview" class="poster theme-signature">
+              <img id="posterLogoImg" class="hidden alt-logo" alt="" />
+              <h2 id="posterShopName"></h2>
+              <p id="posterServicesText"></p>
+              <div id="posterQrBox"></div>
+              <small id="posterUrlText" class="mono"></small>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <div class="grid-2" style="align-items:start">
-          <!-- Card 1: Prices & Advanced Rates -->
-          <div class="card">
-            <h3 class="card-title">1 · A4 Default Prices &amp; Advanced Rates</h3>
+        <!-- Shop Settings -->
+        <section id="tab-settings" class="tab-panel hidden">
+          <form id="settingsForm" class="glass card stack">
+            <h3>Shop Settings & Notifications</h3>
             <div class="grid-2">
-              <label class="field">⬛ Black &amp; White (₹/page)<input type="number" id="setBw" step="0.5" min="0" oninput="updateSettingsExample()"></label>
-              <label class="field">🌈 Colour (₹/page)<input type="number" id="setCol" step="0.5" min="0" oninput="updateSettingsExample()"></label>
+              <input id="cfgName" placeholder="Shop name" required />
+              <input id="cfgPhone" placeholder="Phone / WhatsApp" />
+              <input id="cfgAddress" placeholder="Address" />
+              <input id="cfgCity" placeholder="City" />
+              <input id="cfgBw" type="number" step="0.5" placeholder="B&W rate" />
+              <input id="cfgColor" type="number" step="0.5" placeholder="Colour rate" />
             </div>
-            <div style="background:rgba(15,23,42,0.03);border-radius:12px;padding:12px;margin:10px 0">
-              <div class="dd-row"><span>Customer types photo count</span><label class="switch"><input type="checkbox" id="setCustPhotoCount"><span class="slider"></span></label></div>
-              <div class="dd-row"><span>2 to 4 people on one sheet</span><label class="switch"><input type="checkbox" id="setMultiPerson"><span class="slider"></span></label></div>
+            <div class="row">
+              <label><input id="sndNew" type="checkbox" checked /> Sound: New order</label>
+              <label><input id="sndStart" type="checkbox" checked /> Sound: Printing started</label>
+              <label><input id="sndDone" type="checkbox" checked /> Sound: Print done</label>
+              <label><input id="cfgAutoFinish" type="checkbox" /> Auto-delete files after print</label>
             </div>
-            <label class="flex-row" style="font-size:13px;font-weight:700;margin:10px 0 6px;cursor:pointer">
-              <input type="checkbox" id="setDiffDouble" onchange="document.getElementById('doubleRateBox').classList.toggle('hide', !this.checked); updateSettingsExample()"> Different rate for double-sided pages
-            </label>
-            <div id="doubleRateBox" class="grid-2 hide">
-              <label class="field">B&amp;W Double ₹<input type="number" id="setBw2" step="0.5" value="1.5" oninput="updateSettingsExample()"></label>
-              <label class="field">Colour Double ₹<input type="number" id="setCol2" step="0.5" value="8" oninput="updateSettingsExample()"></label>
-            </div>
-            <div id="setRateExample" style="font-size:12px;color:var(--muted);background:#fff;border:1px solid var(--line);padding:8px 10px;border-radius:8px;margin:8px 0"></div>
-            <label class="flex-row" style="font-size:13px;font-weight:700;margin-top:10px;cursor:pointer">
-              <input type="checkbox" id="setOfferA3" onchange="document.getElementById('a3RateBox').classList.toggle('hide', !this.checked)"> Offer A3 printing (297 × 420 mm)
-            </label>
-            <div id="a3RateBox" class="hide" style="margin-top:6px">
-              <label class="field">A3 Rate (₹/page)<input type="number" id="setA3Rate" step="1" value="15"></label>
-            </div>
-          </div>
-
-          <!-- Card 2: Shop Details -->
-          <div class="card">
-            <h3 class="card-title">2 · Shop Details</h3>
-            <div class="grid-2">
-              <label class="field">Shop name<input type="text" id="setShopName"></label>
-              <label class="field">Shop mobile number<input type="tel" id="setPhone"></label>
-            </div>
-            <label class="field">Shop address<input type="text" id="setAddress"></label>
-            <div class="grid-2">
-              <label class="field">City<input type="text" id="setCity"></label>
-              <label class="field">State / UT
-                <select id="setState"></select>
-              </label>
-            </div>
-            <label class="field">Owner name<input type="text" id="setOwner"></label>
-            <button class="btn btn-primary" style="width:100%;margin-top:6px" onclick="saveAllSettings()">Save Shop Details &amp; Rates</button>
-          </div>
-
-          <!-- Card 3: How Customers Pay -->
-          <div class="card">
-            <h3 class="card-title">3 · How Customers Pay You</h3>
-            <label class="radio-card" onclick="selectPayMode('counter')"><input type="radio" name="payMode" value="counter"><div><b>Counter</b><br><small style="color:var(--muted)">Collect cash or UPI at pickup.</small></div></label>
-            <label class="radio-card" onclick="selectPayMode('upi')"><input type="radio" name="payMode" value="upi"><div><b>Online (Direct UPI QR)</b><br><small style="color:var(--muted)">0% fee. Customer scans your UPI QR on order screen.</small></div></label>
-            <label class="radio-card" onclick="selectPayMode('both')"><input type="radio" name="payMode" value="both"><div><b>Counter + Online UPI</b><br><small style="color:var(--muted)">Customer chooses before placing order.</small></div></label>
-            <label class="radio-card" onclick="selectPayMode('free')"><input type="radio" name="payMode" value="free"><div><b>Free Print</b><br><small style="color:var(--muted)">For schools/offices. Optional PIN &amp; page limit.</small></div></label>
-
-            <label class="field" style="margin-top:10px">Your Direct UPI ID (for Online QR)
-              <input type="text" id="setUpi" placeholder="e.g. akash@upi">
-            </label>
-            <div id="freePinBox" class="grid-2 hide">
-              <label class="field">4-Digit PIN (optional)<input type="text" id="setPin" maxlength="4" placeholder="No PIN"></label>
-              <label class="field">Max pages / order<input type="number" id="setMaxPages" value="20" min="1" max="500"></label>
-            </div>
-          </div>
-
-          <!-- Card 4: Alerts & Automation -->
-          <div class="card">
-            <h3 class="card-title">4 · On This Computer (Alerts &amp; Automation)</h3>
-            <div class="dd-row"><div><b>Order notifications</b><br><small style="color:var(--muted)">Show desktop/toast alerts on new orders</small></div><label class="switch"><input type="checkbox" id="setNotifOn" checked><span class="slider"></span></label></div>
-            <div class="nav-sep"></div>
-            <div class="dd-row">
-              <div><b>🔔 Sound: New order</b><br><small style="color:var(--muted)">Says "Naya order aaya hai"</small></div>
-              <div class="flex-row"><button class="btn btn-outline btn-sm" onclick="playAlert('new', true)">Test</button><label class="switch"><input type="checkbox" id="setSndNew" onchange="syncSoundSetting('new', this.checked)"><span class="slider"></span></label></div>
-            </div>
-            <div class="dd-row">
-              <div><b>🖨️ Sound: Printing started</b><br><small style="color:var(--muted)">Says "Print ho raha hai"</small></div>
-              <div class="flex-row"><button class="btn btn-outline btn-sm" onclick="playAlert('start', true)">Test</button><label class="switch"><input type="checkbox" id="setSndStart" onchange="syncSoundSetting('start', this.checked)"><span class="slider"></span></label></div>
-            </div>
-            <div class="dd-row">
-              <div><b>✅ Sound: Print done</b><br><small style="color:var(--muted)">Says "Print ho gaya hai"</small></div>
-              <div class="flex-row"><button class="btn btn-outline btn-sm" onclick="playAlert('done', true)">Test</button><label class="switch"><input type="checkbox" id="setSndDone" onchange="syncSoundSetting('done', this.checked)"><span class="slider"></span></label></div>
-            </div>
-            <div class="nav-sep"></div>
-            <div class="dd-row"><div><b>Finish order after printing</b><br><small style="color:var(--muted)">Auto-mark Done when you click Print</small></div><label class="switch"><input type="checkbox" id="setAutoFinish"><span class="slider"></span></label></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 7. GUIDES VIEW -->
-      <section id="view-guides" class="view-sec hide">
-        <div class="grid-2">
-          <div class="card">
-            <div style="font-size:32px;margin-bottom:8px">🚀</div>
-            <h3 class="card-title">1. Quick Shop Setup &amp; QR Poster</h3>
-            <p style="font-size:13px;color:var(--muted)">Enter your shop name, B&amp;W/Colour rates, and UPI ID in Shop Settings. Go to <b>Shop QR Code</b>, pick from 8 poster designs, and print it on A4 for your counter.</p>
-          </div>
-          <div class="card">
-            <div style="font-size:32px;margin-bottom:8px">📲</div>
-            <h3 class="card-title">2. Receiving Customer QR Orders</h3>
-            <p style="font-size:13px;color:var(--muted)">Customers scan your QR code—no app or WhatsApp needed. They upload PDF/photos, choose copies &amp; colour, and submit. Your computer immediately plays <i>"Naya order aaya hai"</i>.</p>
-          </div>
-          <div class="card">
-            <div style="font-size:32px;margin-bottom:8px">🖼️</div>
-            <h3 class="card-title">3. Using Print Studio (Passport &amp; ID)</h3>
-            <p style="font-size:13px;color:var(--muted)">Open <b>Print Studio</b> to arrange 4/6/8/12/16 passport photos or Aadhaar front-back on a single A4 page with dashed cutting lines. Print at 100% scale.</p>
-          </div>
-          <div class="card">
-            <div style="font-size:32px;margin-bottom:8px">✨</div>
-            <h3 class="card-title">4. Free AI Background Remover &amp; Templates</h3>
-            <p style="font-size:13px;color:var(--muted)">Use <b>Editing Tools</b> to remove backgrounds (Fast Plain BG or Free AI), clean dark document scans, or print Biodata, Shaadi Cards, Resumes, and Application Letters in seconds.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- 8. TOP SHOPS LEADERBOARD -->
-      <section id="view-topshops" class="view-sec hide">
-        <div class="card">
-          <div class="flex-between" style="margin-bottom:14px">
-            <div>
-              <h2 class="card-title" style="margin:0">🏆 Top Shops Leaderboard</h2>
-              <small style="color:var(--muted)">Ranked by completed customer QR orders</small>
-            </div>
-            <div class="pill-tabs">
-              <button class="pill-tab active" id="lbMonthBtn" onclick="renderLeaderboard('month')">This month</button>
-              <button class="pill-tab" id="lbAllBtn" onclick="renderLeaderboard('all')">All time</button>
-            </div>
-          </div>
-          <div id="leaderboardList"></div>
-        </div>
-      </section>
-
-      <!-- 9. BUILT-IN CUSTOMER ORDER VIEW -->
-      <section id="view-customer" class="view-sec hide">
-        <div style="max-width:540px;margin:0 auto">
-          <div class="card" style="text-align:center;background:linear-gradient(135deg, #fff7ed, #ffffff)">
-            <span class="status-pill" style="margin-bottom:8px">📲 Customer QR Order Screen</span>
-            <h2 id="custShopName" style="font-size:22px;font-weight:800"></h2>
-            <p id="custShopAddr" style="font-size:12.5px;color:var(--muted)"></p>
-            <div id="custRatesPill" style="font-size:12.5px;font-weight:700;color:var(--emerald);margin-top:6px"></div>
-          </div>
-
-          <form id="custOrderForm" class="card" onsubmit="submitCustomerOrder(event)">
-            <label class="field">Your Name *
-              <input type="text" id="cName" required placeholder="e.g. Rahul Sharma">
-            </label>
-            <label class="field">Upload File (PDF, JPG, PNG) *
-              <input type="file" id="cFile" accept=".pdf,image/*" onchange="updateCustTotal()">
-            </label>
-            <div class="grid-2">
-              <label class="field">Estimated Pages<input type="number" id="cPages" value="2" min="1" max="500" oninput="updateCustTotal()"></label>
-              <label class="field">Copies<input type="number" id="cCopies" value="1" min="1" max="100" oninput="updateCustTotal()"></label>
-            </div>
-            <div class="grid-3">
-              <label class="field">Mode
-                <select id="cMode" onchange="updateCustTotal()"><option value="bw">⬛ B&amp;W</option><option value="color">🌈 Colour</option></select>
-              </label>
-              <label class="field">Paper
-                <select id="cPaper" onchange="updateCustTotal()"><option value="A4">A4</option><option value="A3">A3</option><option value="Legal">Legal</option></select>
-              </label>
-              <label class="field">Sides
-                <select id="cSides" onchange="updateCustTotal()"><option value="1">Single Side</option><option value="2">Double Side</option></select>
-              </label>
-            </div>
-            <label class="field">Note (optional)
-              <input type="text" id="cNote" placeholder="e.g. Spiral binding or glossy photo paper">
-            </label>
-
-            <div class="flex-between" style="background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0">
-              <span style="font-weight:700">Estimated Total</span>
-              <b id="cTotalAmt" style="font-size:22px;color:var(--orange)">₹4.00</b>
-            </div>
-
-            <div id="custUpiBox" class="hide" style="text-align:center;margin-bottom:12px;padding:10px;border:1px dashed var(--emerald);border-radius:12px">
-              <small style="font-weight:700;color:var(--emerald)">Direct UPI Payment QR</small><br>
-              <div id="custUpiQr" style="display:inline-block;margin-top:6px"></div>
-            </div>
-
-            <button type="submit" class="btn btn-primary" style="width:100%;padding:12px">🚀 Send Print Order to Shop</button>
+            <button class="btn primary" type="submit">Save Settings</button>
           </form>
-        </div>
+        </section>
+
+        <!-- Guides & Top Shops -->
+        <section id="tab-guides" class="tab-panel hidden">
+          <div class="glass card"><h3>Guides</h3><p class="muted">1. Share QR link → 2. Customer uploads PDF/photo → 3. Print & complete to purge files.</p></div>
+        </section>
+        <section id="tab-top" class="tab-panel hidden">
+          <div class="glass card"><h3>Top Shops</h3><p class="muted">Opt-in shop leaderboard (no hardcoded personal accounts).</p></div>
+        </section>
+      </main>
+
+      <!-- 4. PUBLIC CUSTOMER ORDER VIEW (?s=<slug>) -->
+      <section id="customerView" class="glass card hidden">
+        <h2 id="custShopTitle">Print Shop</h2>
+        <p class="muted">Upload your file. Files are automatically deleted after printing.</p>
+        <form id="customerOrderForm" class="stack">
+          <input id="custFiles" type="file" accept="application/pdf,image/*" multiple required />
+          <div class="grid-2">
+            <select id="custMode"><option value="bw">Black & White</option><option value="color">Colour</option></select>
+            <input id="custCopies" type="number" min="1" value="1" />
+          </div>
+          <input id="custNote" placeholder="Note for shop (optional)" />
+          <button class="btn primary" type="submit">Send Print Order</button>
+        </form>
+        <div id="custStatus" class="status-box hidden"></div>
       </section>
 
-    </main>
+      <!-- Order Details Drawer -->
+      <aside id="orderDrawer" class="drawer hidden">
+        <div class="drawer-head">
+          <strong id="drawerTitle">Order</strong>
+          <button id="closeDrawer" class="btn ghost">×</button>
+        </div>
+        <div id="drawerBody" class="stack"></div>
+      </aside>
+    </div>
   </div>
-</div>
 
-<script>
-/* ==================== STATE & PERSISTENCE ==================== */
-const STORAGE_KEY = 'printdwar_state_v1';
-const INDIAN_STATES = [
-  'Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Delhi','Goa','Gujarat',
-  'Haryana','Himachal Pradesh','Jammu & Kashmir','Jharkhand','Karnataka','Kerala','Madhya Pradesh',
-  'Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim',
-  'Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'
-];
-
-const DEFAULT_STATE = {
-  lang: 'en',
-  shop: {
-    name: 'Akash E-Mitra & Print Hub',
-    owner: 'Akash Yadav',
-    phone: '+91 98765 43210',
-    address: 'Main Market, Nagar',
-    city: 'Bharatpur',
-    state: 'Rajasthan',
-    upi: 'akash@upi',
-    slug: 'akash-emitra',
-    bwRate: 2,
-    colorRate: 10,
-    diffDouble: false,
-    bwDouble: 1.5,
-    colorDouble: 8,
-    offerA3: true,
-    a3Rate: 15,
-    payMode: 'both',
-    freePin: '',
-    maxPages: 20,
-    publicTop: true,
-    custPhotoCount: true,
-    multiPerson: false
-  },
-  sounds: { new: true, start: true, done: true, notif: true, autoFinish: false },
-  poster: { theme: 'signature', services: 'PDF · Photos · Aadhaar · Forms · Resume', lang: 'en', paper: 'A4', landscape: false, inkSaver: false, contact: '', instr: '', logo: '' },
-  notifications: [
-    { id: 1, text: 'Welcome to PrintDwar! Your QR poster is ready to print.', read: false }
-  ],
-  orders: [
-    { id: 'PD-4021', customer: 'Rahul Kumar', file: 'Aadhaar-front-back.pdf', type: 'PDF', pages: 2, copies: 1, mode: 'color', paper: 'A4', sides: 1, amount: 20, status: 'new', note: 'Auto-cropped', createdAt: new Date().toISOString() },
-    { id: 'PD-4020', customer: 'Sunita Devi', file: 'passport-photo.jpg', type: 'IMG', pages: 1, copies: 8, mode: 'color', paper: 'A4', sides: 1, amount: 50, status: 'ready', note: 'White background', createdAt: new Date().toISOString() },
-    { id: 'PD-4019', customer: 'Vikram Singh', file: 'college-notes.pdf', type: 'PDF', pages: 15, copies: 1, mode: 'bw', paper: 'A4', sides: 2, amount: 30, status: 'done', note: '', createdAt: new Date(Date.now() - 86400000).toISOString() }
-  ]
-};
-
-let state = loadState();
-let currentView = 'dashboard';
-let orderFilter = 'all';
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
-    const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_STATE,
-      ...parsed,
-      shop: { ...DEFAULT_STATE.shop, ...(parsed.shop || {}) },
-      sounds: { ...DEFAULT_STATE.sounds, ...(parsed.sounds || {}) },
-      poster: { ...DEFAULT_STATE.poster, ...(parsed.poster || {}) }
-    };
-  } catch (e) {
-    return JSON.parse(JSON.stringify(DEFAULT_STATE));
-  }
-}
-
-function saveState() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-}
-
-/* ==================== UI HELPERS & TOAST ==================== */
-function toast(msg) {
-  const box = document.getElementById('toastContainer');
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = msg;
-  box.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
-}
-
-function toggleSidebar(open) {
-  document.getElementById('sidebar').classList.toggle('open', open);
-  document.getElementById('drawerBackdrop').classList.toggle('hide', !open);
-}
-
-function toggleDropdown(id) {
-  const el = document.getElementById(id);
-  const wasHidden = el.classList.contains('hide');
-  closeAllDropdowns();
-  if (wasHidden) el.classList.remove('hide');
-}
-
-function closeAllDropdowns() {
-  document.querySelectorAll('.dropdown-menu').forEach(d => d.classList.add('hide'));
-}
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.dropdown-wrap')) closeAllDropdowns();
-});
-
-function openQrModal() {
-  document.getElementById('modalShopName').textContent = state.shop.name;
-  const box = document.getElementById('modalQrBox');
-  box.innerHTML = '';
-  new QRCode(box, { text: getShopUrl(), width: 180, height: 180 });
-  document.getElementById('qrModal').classList.remove('hide');
-}
-
-function closeModal(id) {
-  document.getElementById(id).classList.add('hide');
-}
-
-function getShopUrl() {
-  const base = location.href.split('?')[0].split('#')[0];
-  return `${base}?shop=${encodeURIComponent(state.shop.slug)}`;
-}
-
-function copyText(text, successMsg) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  document.body.appendChild(ta);
-  ta.select();
-  document.execCommand('copy');
-  ta.remove();
-  toast(successMsg);
-}
-
-function copyShopLink() { copyText(getShopUrl(), '🔗 Shop link copied!'); }
-function copyWhatsAppMsg() {
-  const msg = `Namaste! ${state.shop.name} par print bhejne ke liye is link par click karein (no app needed): ${getShopUrl()}`;
-  copyText(msg, '💬 WhatsApp message copied!');
-}
-
-/* ==================== HINDI VOICE + BEEP ALERTS ==================== */
-function playAlert(type, force = false) {
-  if (!force && !state.sounds[type]) return;
-  const phrases = {
-    new: 'Naya order aaya hai',
-    start: 'Print ho raha hai',
-    done: 'Print ho gaya hai'
-  };
-  const freqs = { new: 880, start: 660, done: 1046 };
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freqs[type] || 880, ctx.currentTime);
-    g.gain.setValueAtTime(0.12, ctx.currentTime);
-    osc.connect(g); g.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.16);
-  } catch (e) {}
-  try {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(phrases[type] || 'Naya order aaya hai');
-      u.lang = 'hi-IN';
-      u.rate = 1.0;
-      window.speechSynthesis.speak(u);
-    }
-  } catch (e) {}
-}
-
-function syncSoundSetting(key, val) {
-  state.sounds[key] = val;
-  saveState();
-  const map = { new: ['topSndNew', 'setSndNew'], start: ['topSndStart', 'setSndStart'], done: ['topSndDone', 'setSndDone'] };
-  map[key].forEach(id => { const el = document.getElementById(id); if (el) el.checked = val; });
-}
-
-/* ==================== LANGUAGE TOGGLE (EN / HI) ==================== */
-const I18N = {
-  en: { nav_dash: 'Dashboard', nav_orders: 'Print Orders', nav_studio: 'Print Studio', nav_tools: 'Editing Tools', nav_qr: 'Shop QR Code', nav_settings: 'Shop Settings', nav_guides: 'Guides', nav_top: 'Top Shops', stat_new: 'New Orders', stat_ready: 'Ready for Pickup', earn_today: "Today's earnings", earn_yest: 'Yesterday', earn_month: 'This month', earn_pend: 'Pending payments ↗' },
-  hi: { nav_dash: 'डैशबोर्ड', nav_orders: 'प्रिंट ऑर्डर', nav_studio: 'प्रिंट स्टूडियो', nav_tools: 'एडिटिंग टूल्स', nav_qr: 'दुकान QR कोड', nav_settings: 'दुकान सेटिंग्स', nav_guides: 'गाइड्स', nav_top: 'टॉप दुकानें', stat_new: 'नए ऑर्डर', stat_ready: 'पिकअप के लिए तैयार', earn_today: 'आज की कमाई', earn_yest: 'कल की कमाई', earn_month: 'इस महीने', earn_pend: 'बकाया भुगतान ↗' }
-};
-
-function setLang(lang) {
-  state.lang = lang;
-  saveState();
-  document.getElementById('langEn').classList.toggle('active', lang === 'en');
-  document.getElementById('langHi').classList.toggle('active', lang === 'hi');
-  const dict = I18N[lang];
-  document.querySelectorAll('[data-i18n]').forEach(el => {
-    const k = el.getAttribute('data-i18n');
-    if (dict[k]) el.textContent = dict[k];
-  });
-}
-
-/* ==================== AUTH & 3-STEP WIZARD ==================== */
-let authMode = 'signin';
-function openAuth() {
-  document.getElementById('mainApp').classList.add('hide');
-  document.getElementById('wizardScreen').classList.add('hide');
-  document.getElementById('authScreen').classList.remove('hide');
-}
-function setAuthMode(mode) {
-  authMode = mode;
-  document.getElementById('tabSignIn').classList.toggle('active', mode === 'signin');
-  document.getElementById('tabCreate').classList.toggle('active', mode === 'create');
-  document.getElementById('authHeading').textContent = mode === 'signin' ? 'Sign in to your shop' : 'Create your shop account';
-  document.getElementById('authSubmitBtn').textContent = mode === 'signin' ? 'Sign in' : 'Create account →';
-}
-function handleAuthSubmit(e) {
-  e.preventDefault();
-  if (authMode === 'create') { openWizard(); } else { enterApp(false); toast('Signed in successfully!'); }
-}
-function openWizard() {
-  document.getElementById('mainApp').classList.add('hide');
-  document.getElementById('authScreen').classList.add('hide');
-  document.getElementById('wizardScreen').classList.remove('hide');
-  document.getElementById('wShopName').value = state.shop.name;
-  document.getElementById('wOwnerName').value = state.shop.owner;
-  document.getElementById('wPhone').value = state.shop.phone;
-  document.getElementById('wAddr').value = state.shop.address;
-  document.getElementById('wCity').value = state.shop.city;
-  document.getElementById('wBw').value = state.shop.bwRate;
-  document.getElementById('wCol').value = state.shop.colorRate;
-  wizardNext(1);
-}
-function wizardNext(step) {
-  [1, 2, 3].forEach(n => {
-    document.getElementById('wStep' + n).classList.toggle('hide', n !== step);
-    const dot = document.getElementById('wDot' + n);
-    dot.classList.toggle('active', n === step);
-    dot.classList.toggle('done', n < step);
-  });
-  if (step === 2) updateWizardCalc();
-}
-function updateWizardCalc() {
-  const free = document.getElementById('wFreePrint').checked;
-  const bw = parseFloat(document.getElementById('wBw').value) || 0;
-  document.getElementById('wCalcExample').textContent = free
-    ? 'Free printing enabled — customers will see ₹0.00'
-    : `Example: 5-page PDF, B&W, 1 copy = 5 × ₹${bw.toFixed(2)} = ₹${(5 * bw).toFixed(2)}`;
-}
-function finishWizard() {
-  const name = document.getElementById('wShopName').value.trim() || 'My Print Shop';
-  state.shop.name = name;
-  state.shop.owner = document.getElementById('wOwnerName').value.trim() || 'Owner';
-  state.shop.phone = document.getElementById('wPhone').value.trim();
-  state.shop.address = document.getElementById('wAddr').value.trim();
-  state.shop.city = document.getElementById('wCity').value.trim();
-  state.shop.bwRate = parseFloat(document.getElementById('wBw').value) || 2;
-  state.shop.colorRate = parseFloat(document.getElementById('wCol').value) || 10;
-  if (document.getElementById('wFreePrint').checked) state.shop.payMode = 'free';
-  saveState();
-  document.getElementById('wReadyName').textContent = state.shop.name;
-  const box = document.getElementById('wReadyQr');
-  box.innerHTML = '';
-  new QRCode(box, { text: getShopUrl(), width: 150, height: 150 });
-  wizardNext(3);
-}
-function enterApp(fromWizard) {
-  document.getElementById('authScreen').classList.add('hide');
-  document.getElementById('wizardScreen').classList.add('hide');
-  document.getElementById('mainApp').classList.remove('hide');
-  refreshAllUI();
-  if (fromWizard) toast('🎉 Shop setup complete!');
-}
-
-/* ==================== NAVIGATION ==================== */
-const VIEW_TITLES = {
-  dashboard: 'Dashboard', orders: 'Print Orders', studio: 'Print Studio',
-  tools: 'Editing Tools', qr: 'Shop QR Code', settings: 'Shop Settings',
-  guides: 'Guides', topshops: 'Top Shops', customer: 'Customer Order View'
-};
-
-function navigate(view) {
-  currentView = view;
-  document.querySelectorAll('.view-sec').forEach(s => s.classList.add('hide'));
-  const target = document.getElementById('view-' + view);
-  if (target) target.classList.remove('hide');
-  document.querySelectorAll('.sidebar .nav-btn').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-view') === view);
-  });
-  document.getElementById('topPageTitle').textContent = VIEW_TITLES[view] || 'PrintDwar';
-  toggleSidebar(false);
-
-  if (view === 'dashboard') renderDashboard();
-  if (view === 'orders') renderOrdersView();
-  if (view === 'studio') renderStudio();
-  if (view === 'qr') renderQrDesigner();
-  if (view === 'settings') populateSettings();
-  if (view === 'topshops') renderLeaderboard('month');
-  if (view === 'customer') populateCustomerView();
-}
-
-/* ==================== DASHBOARD & ORDERS ==================== */
-function renderDashboard() {
-  const hr = new Date().getHours();
-  const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-  document.getElementById('dashGreeting').textContent = `${greet}, ${state.shop.name}!`;
-
-  const orders = state.orders;
-  const newCount = orders.filter(o => o.status === 'new').length;
-  const readyCount = orders.filter(o => o.status === 'ready').length;
-  const pendingAmt = orders.filter(o => o.status === 'new' || o.status === 'ready').reduce((s, o) => s + o.amount, 0);
-
-  const now = new Date();
-  const todayStr = now.toDateString();
-  const yest = new Date(now); yest.setDate(now.getDate() - 1);
-  const yestStr = yest.toDateString();
-
-  const valid = orders.filter(o => o.status !== 'cancelled');
-  const todayEarn = valid.filter(o => new Date(o.createdAt).toDateString() === todayStr).reduce((s, o) => s + o.amount, 0);
-  const yestEarn = valid.filter(o => new Date(o.createdAt).toDateString() === yestStr).reduce((s, o) => s + o.amount, 0);
-  const monthEarn = valid.filter(o => {
-    const d = new Date(o.createdAt);
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  }).reduce((s, o) => s + o.amount, 0);
-
-  document.getElementById('dStatNew').textContent = newCount;
-  document.getElementById('dStatReady').textContent = readyCount;
-  document.getElementById('dEarnToday').textContent = `₹${todayEarn.toFixed(2)}`;
-  document.getElementById('dEarnYest').textContent = `₹${yestEarn.toFixed(2)}`;
-  document.getElementById('dEarnMonth').textContent = `₹${monthEarn.toFixed(2)}`;
-  document.getElementById('dEarnPend').textContent = `₹${pendingAmt.toFixed(2)}`;
-  document.getElementById('navOrderBadge').textContent = newCount;
-
-  const active = orders.filter(o => o.status === 'new' || o.status === 'ready').slice(0, 4);
-  const qBox = document.getElementById('dashQueueBox');
-  if (!active.length) {
-    qBox.innerHTML = `<div style="text-align:center;padding:24px"><div style="font-size:40px;margin-bottom:6px">🖨️</div><b>Ready to take print orders?</b><p style="font-size:12.5px;color:var(--muted);margin:4px 0 12px">Ask a customer to scan your shop QR or simulate a test order.</p><button class="btn btn-primary btn-sm" onclick="openQrModal()">Show my shop QR</button></div>`;
-  } else {
-    qBox.innerHTML = active.map(renderOrderCardHtml).join('');
-  }
-}
-
-function renderOrderCardHtml(o) {
-  return `
-    <div class="order-item st-${o.status}">
-      <div>
-        <div class="flex-row" style="gap:8px;margin-bottom:4px">
-          <b>#${o.id}</b>
-          <span class="badge badge-${o.status}">${o.status}</span>
-          <span style="font-weight:700">${o.customer}</span>
-        </div>
-        <div style="font-size:12.5px;color:var(--ink-soft)">
-          <span class="file-tag">${o.type || 'PDF'}</span><b>${o.file}</b>
-          · ${o.pages}p × ${o.copies} copy · ${o.mode.toUpperCase()} · ${o.paper} · ${o.sides} side
-          ${o.note ? `<span style="color:var(--orange)"> · ${o.note}</span>` : ''}
-        </div>
-      </div>
-      <div class="flex-row">
-        <b style="font-size:16px;margin-right:6px">₹${o.amount.toFixed(2)}</b>
-        ${o.status === 'new' ? `<button class="btn btn-primary btn-sm" onclick="updateOrderStatus('${o.id}','ready')">🖨️ Print / Ready</button>` : ''}
-        ${o.status !== 'done' && o.status !== 'cancelled' ? `<button class="btn btn-emerald btn-sm" onclick="updateOrderStatus('${o.id}','done')">✓ Done</button>` : ''}
-        ${o.status === 'new' ? `<button class="btn btn-danger btn-sm" onclick="updateOrderStatus('${o.id}','cancelled')">✕</button>` : ''}
-      </div>
-    </div>`;
-}
-
-function renderOrdersView() {
-  renderOrdersList();
-  const box = document.getElementById('ordersMiniQr');
-  box.innerHTML = '';
-  new QRCode(box, { text: getShopUrl(), width: 100, height: 100 });
-  document.getElementById('ordersMiniQrName').textContent = state.shop.name;
-}
-
-function setOrderFilter(f, btn) {
-  orderFilter = f;
-  document.querySelectorAll('#orderFilterTabs .pill-tab').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  renderOrdersList();
-}
-
-function renderOrdersList() {
-  const q = (document.getElementById('orderSearch').value || '').toLowerCase().trim();
-  const list = state.orders.filter(o => {
-    const mF = orderFilter === 'all' || o.status === orderFilter;
-    const mQ = !q || o.id.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q) || o.file.toLowerCase().includes(q);
-    return mF && mQ;
-  });
-  const box = document.getElementById('ordersListBox');
-  box.innerHTML = list.length ? list.map(renderOrderCardHtml).join('') : `<p style="text-align:center;padding:24px;color:var(--muted)">No orders found in this category.</p>`;
-}
-
-function updateOrderStatus(id, newStatus) {
-  const ord = state.orders.find(o => o.id === id);
-  if (!ord) return;
-  if (newStatus === 'ready' && state.sounds.autoFinish) newStatus = 'done';
-  ord.status = newStatus;
-  saveState();
-  if (newStatus === 'ready') playAlert('start');
-  if (newStatus === 'done') playAlert('done');
-  toast(`Order #${id} marked ${newStatus.toUpperCase()}`);
-  renderDashboard();
-  renderOrdersList();
-}
-
-function simulateOrder() {
-  const names = ['Amit Verma', 'Priya Sharma', 'Deepak Meena', 'Kavita Jat', 'Suresh Gupta'];
-  const files = ['Resume-2026.pdf', 'PAN-Card.jpg', 'Electricity-Bill.pdf', 'Passport-Photo.png', 'Marksheet.pdf'];
-  const idx = Math.floor(Math.random() * names.length);
-  const pages = Math.floor(Math.random() * 5) + 1;
-  const isCol = Math.random() > 0.5;
-  const rate = isCol ? state.shop.colorRate : state.shop.bwRate;
-  const ord = {
-    id: 'PD-' + Math.floor(4022 + Math.random() * 899),
-    customer: names[idx],
-    file: files[idx],
-    type: files[idx].endsWith('.pdf') ? 'PDF' : 'IMG',
-    pages, copies: 1, mode: isCol ? 'color' : 'bw', paper: 'A4', sides: 1,
-    amount: pages * rate, status: 'new', note: 'QR Order', createdAt: new Date().toISOString()
-  };
-  state.orders.unshift(ord);
-  state.notifications.unshift({ id: Date.now(), text: `New order #${ord.id} from ${ord.customer} (₹${ord.amount})`, read: false });
-  saveState();
-  playAlert('new');
-  toast(`🔔 New order #${ord.id} received!`);
-  renderDashboard();
-  renderOrdersList();
-  renderNotifs();
-}
-
-/* ==================== PRINT STUDIO (CANVAS) ==================== */
-let studioState = { layout: 'passport', count: 8, landscape: false, zoom: 1, rot: 0, img1: null, img2: null, pages: 1 };
-
-function setStudioTab(tab, btn) {
-  ['layouts', 'photo', 'passport', 'text'].forEach(t => document.getElementById('stTab-' + t).classList.add('hide'));
-  document.getElementById('stTab-' + tab).classList.remove('hide');
-  btn.parentElement.querySelectorAll('.pill-tab').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-}
-
-function setStudioLayout(layout, count, el) {
-  studioState.layout = layout;
-  studioState.count = count;
-  if (el) {
-    document.querySelectorAll('.layout-opt').forEach(o => o.classList.remove('active'));
-    el.classList.add('active');
-  }
-  renderStudio();
-}
-
-function toggleStudioOrient() {
-  studioState.landscape = !studioState.landscape;
-  document.getElementById('stOrientBtn').textContent = studioState.landscape ? '📄 Landscape' : '📄 Portrait';
-  renderStudio();
-}
-
-function zoomStudio(delta) {
-  studioState.zoom = Math.max(0.5, Math.min(1.5, +(studioState.zoom + delta).toFixed(1)));
-  document.getElementById('stZoomLbl').textContent = Math.round(studioState.zoom * 100) + '%';
-  document.getElementById('studioSheet').style.transform = `scale(${studioState.zoom})`;
-}
-
-function clearStudio() {
-  studioState.img1 = null; studioState.img2 = null; studioState.rot = 0;
-  document.getElementById('studioDropzone').classList.remove('hide');
-  document.getElementById('studioCanvas').classList.add('hide');
-  toast('Canvas cleared');
-}
-
-function rotateStudioImg() { studioState.rot = (studioState.rot + 90) % 360; renderStudio(); }
-function addStudioPage() { studioState.pages++; document.getElementById('stPageInfo').textContent = `Page 1 / ${studioState.pages}`; }
-
-function loadStudioImg(slot, file) {
-  if (!file) return;
-  const img = new Image();
-  img.onload = () => {
-    if (slot === 1) studioState.img1 = img; else studioState.img2 = img;
-    document.getElementById('studioDropzone').classList.add('hide');
-    document.getElementById('studioCanvas').classList.remove('hide');
-    renderStudio();
-  };
-  img.src = URL.createObjectURL(file);
-}
-
-// Ctrl+V paste support for Print Studio & BG Remover
-window.addEventListener('paste', (e) => {
-  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
-  if (!item) return;
-  const file = item.getAsFile();
-  if (currentView === 'studio') { loadStudioImg(1, file); toast('📋 Image pasted into Print Studio!'); }
-});
-
-function renderStudio() {
-  const sheet = document.getElementById('studioSheet');
-  const w = studioState.landscape ? 594 : 420;
-  const h = studioState.landscape ? 420 : 594;
-  sheet.style.width = w + 'px';
-  sheet.style.height = h + 'px';
-  document.getElementById('stDimLbl').textContent = `${document.getElementById('stPaper').value.toUpperCase()} · ${studioState.landscape ? 'Landscape' : 'Portrait'}`;
-
-  if (!studioState.img1) return;
-  const canvas = document.getElementById('studioCanvas');
-  const scale = 2; // HiDPI
-  canvas.width = w * scale;
-  canvas.height = h * scale;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(scale, scale);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, w, h);
-
-  const bri = document.getElementById('stBri').value;
-  const con = document.getElementById('stCon').value;
-  document.getElementById('stBriVal').textContent = bri + '%';
-  document.getElementById('stConVal').textContent = con + '%';
-
-  const margin = parseInt(document.getElementById('stMargin').value) || 18;
-  const gap = parseInt(document.getElementById('stGap').value) || 10;
-  const cutLines = document.getElementById('stCutLines').checked;
-  const bgFill = document.getElementById('stBgFill').value;
-  const showBorder = document.getElementById('stBorder').checked;
-  const customTxt = document.getElementById('stCustomText').value.trim();
-
-  let topOffset = margin;
-  if (customTxt) {
-    ctx.fillStyle = document.getElementById('stTextColor').value;
-    ctx.font = 'bold 14px Inter, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(customTxt, w / 2, margin + 10);
-    topOffset += 22;
-  }
-
-  const drawSlot = (img, x, y, sw, sh) => {
-    ctx.save();
-    ctx.fillStyle = bgFill;
-    ctx.fillRect(x, y, sw, sh);
-    ctx.filter = `brightness(${bri}%) contrast(${con}%)`;
-    ctx.beginPath();
-    ctx.rect(x, y, sw, sh);
-    ctx.clip();
-    ctx.translate(x + sw / 2, y + sh / 2);
-    ctx.rotate((studioState.rot * Math.PI) / 180);
-    const ratio = Math.max(sw / img.width, sh / img.height);
-    const dw = img.width * ratio, dh = img.height * ratio;
-    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-    ctx.restore();
-
-    if (showBorder) { ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 0.8; ctx.strokeRect(x, y, sw, sh); }
-    if (cutLines) {
-      ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 0.7;
-      ctx.strokeRect(x - 2, y - 2, sw + 4, sh + 4);
-      ctx.restore();
-    }
-  };
-
-  const L = studioState.layout;
-  if (L === 'full') {
-    drawSlot(studioState.img1, margin, topOffset, w - margin * 2, h - topOffset - margin);
-  } else if (L === 'id_fb') {
-    const cw = (w - margin * 2 - gap) / 2, ch = cw * 0.63;
-    drawSlot(studioState.img1, margin, topOffset, cw, ch);
-    drawSlot(studioState.img2 || studioState.img1, margin + cw + gap, topOffset, cw, ch);
-  } else if (L === 'id_stack') {
-    const cw = 210, ch = 132, x = (w - cw) / 2;
-    drawSlot(studioState.img1, x, topOffset, cw, ch);
-    drawSlot(studioState.img2 || studioState.img1, x, topOffset + ch + gap, cw, ch);
-  } else {
-    let cols = 4, aspect = 45 / 35;
-    if (L === 'id_8') { cols = 2; aspect = 0.63; }
-    if (L === 'photo_2x2') { cols = 3; aspect = 1; }
-    if (L === 'stamp') { cols = 4; aspect = 25 / 20; }
-    const sw = (w - margin * 2 - gap * (cols - 1)) / cols;
-    const sh = sw * aspect;
-    for (let i = 0; i < studioState.count; i++) {
-      const r = Math.floor(i / cols), c = i % cols;
-      drawSlot(studioState.img1, margin + c * (sw + gap), topOffset + r * (sh + gap), sw, sh);
-    }
-  }
-}
-
-function downloadStudioPng() {
-  if (!studioState.img1) return toast('Upload a photo first!');
-  const a = document.createElement('a');
-  a.href = document.getElementById('studioCanvas').toDataURL('image/png');
-  a.download = `PrintDwar-Studio-${studioState.layout}.png`;
-  a.click();
-}
-
-function printStudioSheet() {
-  if (!studioState.img1) return toast('Upload a photo first!');
-  const url = document.getElementById('studioCanvas').toDataURL('image/png');
-  printHtmlContent(`<img src="${url}" style="width:100%;max-width:210mm;display:block;margin:0 auto">`);
-}
-
-/* ==================== EDITING TOOLS ==================== */
-function openSubTool(id) {
-  ['toolsHub', 'sub-scan', 'sub-bg', 'sub-templates'].forEach(s => document.getElementById(s).classList.add('hide'));
-  document.getElementById(id === 'hub' ? 'toolsHub' : id).classList.remove('hide');
-}
-
-// 1. Auto Crop & Scan
-let scanImgObj = null;
-function loadScanImg(file) {
-  if (!file) return;
-  const img = new Image();
-  img.onload = () => { scanImgObj = img; renderScanPreview(); };
-  img.src = URL.createObjectURL(file);
-}
-function applyCleanScanPreset() {
-  document.getElementById('scCon').value = 185;
-  document.getElementById('scBri').value = 120;
-  document.getElementById('scGray').checked = true;
-  renderScanPreview();
-}
-function resetScanFilters() {
-  document.getElementById('scCon').value = 100;
-  document.getElementById('scBri').value = 100;
-  document.getElementById('scCrop').value = 0;
-  document.getElementById('scGray').checked = false;
-  renderScanPreview();
-}
-function renderScanPreview() {
-  const con = document.getElementById('scCon').value;
-  const bri = document.getElementById('scBri').value;
-  const crop = parseInt(document.getElementById('scCrop').value) || 0;
-  const gray = document.getElementById('scGray').checked;
-  document.getElementById('scConLbl').textContent = con + '%';
-  document.getElementById('scBriLbl').textContent = bri + '%';
-  document.getElementById('scCropLbl').textContent = crop + '%';
-  if (!scanImgObj) return;
-  const c = document.getElementById('scanCanvas');
-  const cx = (scanImgObj.width * crop) / 100, cy = (scanImgObj.height * crop) / 100;
-  const sw = scanImgObj.width - cx * 2, sh = scanImgObj.height - cy * 2;
-  c.width = sw; c.height = sh;
-  const ctx = c.getContext('2d');
-  ctx.filter = `${gray ? 'grayscale(100%) ' : ''}contrast(${con}%) brightness(${bri}%)`;
-  ctx.drawImage(scanImgObj, cx, cy, sw, sh, 0, 0, sw, sh);
-}
-function downloadScanImg() {
-  if (!scanImgObj) return toast('Upload a document photo first!');
-  const a = document.createElement('a');
-  a.href = document.getElementById('scanCanvas').toDataURL('image/jpeg', 0.92);
-  a.download = 'PrintDwar-Clean-Scan.jpg';
-  a.click();
-}
-function printScanImg() {
-  if (!scanImgObj) return toast('Upload a document photo first!');
-  printHtmlContent(`<img src="${document.getElementById('scanCanvas').toDataURL('image/jpeg', 0.92)}" style="width:100%;display:block">`);
-}
-
-// 2. Background Remover (Fast + Free AI)
-let bgOrigFile = null, bgFillColor = 'transparent', bgFinalDataUrl = '';
-function setBgFill(c) { bgFillColor = c; toast(`Background set to ${c}`); if (bgOrigFile) runFastBgRemove(); }
-function previewBgOriginal(file) {
-  if (!file) return;
-  bgOrigFile = file;
-  const img = document.getElementById('bgResultImg');
-  img.src = URL.createObjectURL(file);
-  img.classList.remove('hide');
-  document.getElementById('bgPlaceholder').classList.add('hide');
-}
-function runFastBgRemove() {
-  if (!bgOrigFile) return toast('Choose a photo first!');
-  const tol = parseInt(document.getElementById('bgTol').value) || 42;
-  document.getElementById('bgStatus').textContent = 'Removing plain background...';
-  const img = new Image();
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = img.width; c.height = img.height;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    const idata = ctx.getImageData(0, 0, c.width, c.height);
-    const d = idata.data;
-    const r0 = d[0], g0 = d[1], b0 = d[2];
-    for (let i = 0; i < d.length; i += 4) {
-      if (Math.hypot(d[i] - r0, d[i + 1] - g0, d[i + 2] - b0) < tol) d[i + 3] = 0;
-    }
-    ctx.putImageData(idata, 0, 0);
-    finalizeBgCanvas(c, '✅ Fast plain-colour background removed!');
-  };
-  img.src = URL.createObjectURL(bgOrigFile);
-}
-async function runAiBgRemove() {
-  if (!bgOrigFile) return toast('Choose a photo first!');
-  const btn = document.getElementById('btnAiBg');
-  btn.disabled = true;
-  document.getElementById('bgStatus').textContent = '⏳ Loading free browser AI model (first time takes ~15-30s)...';
-  try {
-    const mod = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/+esm');
-    const removeBg = mod.default || mod.removeBackground;
-    const blob = await removeBg(bgOrigFile);
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.width; c.height = img.height;
-      c.getContext('2d').drawImage(img, 0, 0);
-      finalizeBgCanvas(c, '✅ AI background removed (100% Free)!');
-    };
-    img.src = URL.createObjectURL(blob);
-  } catch (err) {
-    document.getElementById('bgStatus').textContent = '⚠️ AI model could not load offline/blocked. Try "Fast Remove (Plain BG)".';
-  } finally {
-    btn.disabled = false;
-  }
-}
-function finalizeBgCanvas(cutoutCanvas, msg) {
-  const out = document.createElement('canvas');
-  out.width = cutoutCanvas.width; out.height = cutoutCanvas.height;
-  const fctx = out.getContext('2d');
-  if (bgFillColor !== 'transparent') { fctx.fillStyle = bgFillColor; fctx.fillRect(0, 0, out.width, out.height); }
-  fctx.drawImage(cutoutCanvas, 0, 0);
-  bgFinalDataUrl = out.toDataURL('image/png');
-  document.getElementById('bgResultImg').src = bgFinalDataUrl;
-  document.getElementById('bgResultImg').classList.remove('hide');
-  document.getElementById('bgActions').classList.remove('hide');
-  document.getElementById('bgStatus').textContent = msg;
-}
-function downloadBgResult() {
-  if (!bgFinalDataUrl) return;
-  const a = document.createElement('a'); a.href = bgFinalDataUrl; a.download = 'PrintDwar-BG-Removed.png'; a.click();
-}
-function sendBgToStudio() {
-  if (!bgFinalDataUrl) return;
-  const img = new Image();
-  img.onload = () => {
-    studioState.img1 = img;
-    document.getElementById('studioDropzone').classList.add('hide');
-    document.getElementById('studioCanvas').classList.remove('hide');
-    navigate('studio');
-    toast('✨ Photo sent to Print Studio!');
-  };
-  img.src = bgFinalDataUrl;
-}
-
-// 3. Ready Templates (All 8)
-let curTpl = 'biodata', tplLang = 'en', tplPhotoUrl = '';
-function setTplLang(l) {
-  tplLang = l;
-  document.getElementById('tplLangEn').classList.toggle('active', l === 'en');
-  document.getElementById('tplLangHi').classList.toggle('active', l === 'hi');
-  if (!document.getElementById('tplEditor').classList.contains('hide')) renderTplPreview();
-}
-function openTemplate(type) {
-  curTpl = type;
-  document.getElementById('tplGrid').classList.add('hide');
-  document.getElementById('tplEditor').classList.remove('hide');
-  const fields = document.getElementById('tplFormFields');
-  const titles = {
-    biodata: 'Marriage Biodata', shaadi: 'Shaadi Card (Folding)', invite: 'Invitation Card (A5)',
-    resume: 'Resume / CV', letter: 'Application Letters', condolence: 'Shraddhanjali Card',
-    project: 'Project Front Page', notice: 'Shop Notice / Poster'
-  };
-  document.getElementById('tplEditorTitle').textContent = titles[type];
-
-  if (type === 'biodata') {
-    fields.innerHTML = `
-      <label class="field">Photo (optional)<input type="file" accept="image/*" onchange="tplPhotoUrl=URL.createObjectURL(this.files[0]); renderTplPreview()"></label>
-      <label class="field">Full Name<input type="text" id="t1" value="Rahul Sharma" oninput="renderTplPreview()"></label>
-      <div class="grid-2"><label class="field">DOB<input type="text" id="t2" value="15 Aug 1998" oninput="renderTplPreview()"></label><label class="field">Height<input type="text" id="t3" value="5 ft 9 in" oninput="renderTplPreview()"></label></div>
-      <label class="field">Education / Job<input type="text" id="t4" value="B.Tech, Software Engineer" oninput="renderTplPreview()"></label>
-      <label class="field">Father's Name &amp; Occupation<input type="text" id="t5" value="Shri Ramesh Sharma (Business)" oninput="renderTplPreview()"></label>
-      <label class="field">Contact &amp; Address<input type="text" id="t6" value="Bharatpur, Rajasthan · +91 98765 43210" oninput="renderTplPreview()"></label>`;
-  } else if (type === 'shaadi') {
-    fields.innerHTML = `
-      <label class="field">Bride &amp; Groom Names<input type="text" id="t1" value="Priya weds Rohit" oninput="renderTplPreview()"></label>
-      <label class="field">Wedding Date<input type="text" id="t2" value="Sunday, 24 November 2026" oninput="renderTplPreview()"></label>
-      <label class="field">Baraat &amp; Dinner Timing<input type="text" id="t3" value="Baraat: 7:00 PM · Dinner: 8:00 PM" oninput="renderTplPreview()"></label>
-      <label class="field">Venue<input type="text" id="t4" value="Shree Ram Garden, Bharatpur" oninput="renderTplPreview()"></label>
-      <label class="field">RSVP / Family Name<input type="text" id="t5" value="Sharma Family" oninput="renderTplPreview()"></label>`;
-  } else if (type === 'invite') {
-    fields.innerHTML = `
-      <label class="field">Occasion<select id="t1" onchange="renderTplPreview()"><option>Griha Pravesh</option><option>Engagement Ceremony</option><option>Birthday Celebration</option></select></label>
-      <label class="field">Host / Name<input type="text" id="t2" value="Yadav Family" oninput="renderTplPreview()"></label>
-      <label class="field">Date &amp; Time<input type="text" id="t3" value="12 Jan 2027 · 11:00 AM" oninput="renderTplPreview()"></label>
-      <label class="field">Venue<input type="text" id="t4" value="Sector 4, Bharatpur" oninput="renderTplPreview()"></label>`;
-  } else if (type === 'resume') {
-    fields.innerHTML = `
-      <label class="field">Full Name<input type="text" id="t1" value="Akash Yadav" oninput="renderTplPreview()"></label>
-      <label class="field">Contact (Phone / Email)<input type="text" id="t2" value="+91 98765 43210 | akash@email.com" oninput="renderTplPreview()"></label>
-      <label class="field">Objective<textarea id="t3" rows="2" oninput="renderTplPreview()">Seeking a challenging role to apply my skills and grow professionally.</textarea></label>
-      <label class="field">Education (10th / 12th / Graduation)<textarea id="t4" rows="2" oninput="renderTplPreview()">B.A. — Rajasthan University (2024) | 12th — RBSE (2021)</textarea></label>
-      <label class="field">Skills<input type="text" id="t5" value="MS Office, Tally, Computer Operations, Hindi &amp; English Typing" oninput="renderTplPreview()"></label>`;
-  } else if (type === 'letter') {
-    fields.innerHTML = `
-      <label class="field">Letter Preset<select id="t1" onchange="renderTplPreview()"><option value="leave">School / Office Leave Application</option><option value="kyc">Bank KYC Update Application</option><option value="tc">Transfer Certificate (TC)</option><option value="elec">Electricity / Water Connection</option></select></label>
-      <label class="field">To (Authority)<input type="text" id="t2" value="The Branch Manager / Principal" oninput="renderTplPreview()"></label>
-      <label class="field">Applicant Name<input type="text" id="t3" value="Akash Yadav" oninput="renderTplPreview()"></label>
-      <label class="field">Details / Reason<textarea id="t4" rows="3" oninput="renderTplPreview()">Kindly grant me leave for 2 days due to urgent work at home.</textarea></label>`;
-  } else if (type === 'condolence') {
-    fields.innerHTML = `
-      <label class="field">Photo (optional)<input type="file" accept="image/*" onchange="tplPhotoUrl=URL.createObjectURL(this.files[0]); renderTplPreview()"></label>
-      <label class="field">Name of Departed Soul<input type="text" id="t1" value="Late Shri Ram Prasad Ji" oninput="renderTplPreview()"></label>
-      <label class="field">Uthavna / Terahvi Date &amp; Time<input type="text" id="t2" value="Friday, 08 Jan 2027 · 3:00 PM to 4:00 PM" oninput="renderTplPreview()"></label>
-      <label class="field">Venue &amp; Family<input type="text" id="t3" value="Nivas Sthan, Nagar, Bharatpur" oninput="renderTplPreview()"></label>`;
-  } else if (type === 'project') {
-    fields.innerHTML = `
-      <label class="field">School / College Name<input type="text" id="t1" value="Govt. Senior Secondary School, Bharatpur" oninput="renderTplPreview()"></label>
-      <label class="field">Subject &amp; Project Title<input type="text" id="t2" value="Science Project — Renewable Energy" oninput="renderTplPreview()"></label>
-      <label class="field">Submitted By (Name &amp; Class)<input type="text" id="t3" value="Rohit Kumar · Class 12th" oninput="renderTplPreview()"></label>
-      <label class="field">Submitted To (Teacher)<input type="text" id="t4" value="Mr. R. K. Verma" oninput="renderTplPreview()"></label>`;
-  } else if (type === 'notice') {
-    fields.innerHTML = `
-      <label class="field">Notice Preset<select id="t1" onchange="renderTplPreview()"><option value="UPI ACCEPTED HERE">UPI ACCEPTED HERE</option><option value="UDHAAR BAND HAI (NO CREDIT)">UDHAAR BAND HAI (NO CREDIT)</option><option value="SHOP CLOSED TODAY">SHOP CLOSED TODAY</option><option value="CUSTOM NOTICE">CUSTOM NOTICE</option></select></label>
-      <label class="field">Sub-message<textarea id="t2" rows="2" oninput="renderTplPreview()">Scan QR &amp; Pay via PhonePe, GPay, Paytm. Thank you!</textarea></label>`;
-  }
-  renderTplPreview();
-}
-
-function renderTplPreview() {
-  const v = id => (document.getElementById(id)?.value || '');
-  const box = document.getElementById('tplPreviewBox');
-  const isHi = tplLang === 'hi';
-  if (curTpl === 'biodata') {
-    box.innerHTML = `<div style="border:4px double #b45309;padding:24px;border-radius:8px">
-      <div style="text-align:center;color:#b45309;font-weight:800;font-size:13px">|| ${isHi ? 'श्री गणेशाय नमः' : 'SHREE GANESHAYA NAMAH'} ||</div>
-      <h2 style="text-align:center;margin:6px 0 16px;font-size:22px">${isHi ? 'विवाह बायोडाटा' : 'MARRIAGE BIODATA'}</h2>
-      ${tplPhotoUrl ? `<img src="${tplPhotoUrl}" style="width:90px;height:110px;object-fit:cover;float:right;border:2px solid #b45309;border-radius:6px">` : ''}
-      <p><b>${isHi ? 'नाम' : 'Name'}:</b> ${v('t1')}</p>
-      <p><b>${isHi ? 'जन्म तिथि' : 'Date of Birth'}:</b> ${v('t2')}</p>
-      <p><b>${isHi ? 'कद' : 'Height'}:</b> ${v('t3')}</p>
-      <p><b>${isHi ? 'शिक्षा / व्यवसाय' : 'Education / Job'}:</b> ${v('t4')}</p>
-      <hr style="margin:14px 0;border:0;border-top:1px solid #e2e8f0">
-      <p><b>${isHi ? 'पिता का नाम' : "Father's Name"}:</b> ${v('t5')}</p>
-      <p><b>${isHi ? 'पता व मोबाइल' : 'Contact & Address'}:</b> ${v('t6')}</p>
-    </div>`;
-  } else if (curTpl === 'shaadi') {
-    box.innerHTML = `<div style="border:5px double #991b1b;padding:28px;text-align:center;background:#fff7ed;border-radius:8px">
-      <div style="color:#991b1b;font-weight:800">|| श्री गणेशाय नमः ||</div>
-      <h2 style="font-size:28px;color:#991b1b;margin:14px 0">${v('t1')}</h2>
-      <p style="font-weight:700">${v('t2')}</p>
-      <p style="margin:10px 0">${v('t3')}</p>
-      <p><b>Venue:</b> ${v('t4')}</p>
-      <div style="margin-top:20px;font-weight:800;color:#991b1b">RSVP: ${v('t5')}</div>
-    </div>`;
-  } else if (curTpl === 'invite') {
-    box.innerHTML = `<div style="border:3px solid #ea580c;padding:26px;text-align:center;border-radius:10px">
-      <small style="color:#ea580c;font-weight:800;letter-spacing:2px">CORDIAL INVITATION</small>
-      <h2 style="font-size:26px;margin:10px 0">${v('t1')}</h2>
-      <p>Hosted by <b>${v('t2')}</b></p>
-      <p style="margin:12px 0"><b>Date &amp; Time:</b> ${v('t3')}</p>
-      <p><b>Venue:</b> ${v('t4')}</p>
-    </div>`;
-  } else if (curTpl === 'resume') {
-    box.innerHTML = `<div style="padding:12px">
-      <h2 style="font-size:24px;border-bottom:2px solid #0f172a;padding-bottom:6px">${v('t1')}</h2>
-      <p style="font-size:12.5px;color:#475569;margin:6px 0 14px">${v('t2')}</p>
-      <h4>Career Objective</h4><p style="margin-bottom:12px">${v('t3')}</p>
-      <h4>Education</h4><p style="margin-bottom:12px">${v('t4')}</p>
-      <h4>Skills</h4><p>${v('t5')}</p>
-    </div>`;
-  } else if (curTpl === 'letter') {
-    box.innerHTML = `<div style="padding:18px;line-height:1.8">
-      <p><b>To,</b><br>${v('t2')}</p>
-      <p style="margin:12px 0"><b>Subject:</b> Application regarding ${v('t1').toUpperCase()}</p>
-      <p>Respected Sir/Madam,</p>
-      <p style="margin:10px 0">${v('t4')}</p>
-      <p style="margin-top:24px">Yours sincerely,<br><b>${v('t3')}</b><br>Date: ${new Date().toLocaleDateString()}</p>
-    </div>`;
-  } else if (curTpl === 'condolence') {
-    box.innerHTML = `<div style="border:4px solid #334155;padding:24px;text-align:center">
-      <div style="font-weight:800;font-size:16px">🙏 ${isHi ? 'भावभीनी श्रद्धांजलि' : 'IN LOVING MEMORY'} 🙏</div>
-      ${tplPhotoUrl ? `<img src="${tplPhotoUrl}" style="width:90px;height:110px;object-fit:cover;margin:10px auto;display:block;border:2px solid #334155">` : ''}
-      <h2 style="margin:10px 0">${v('t1')}</h2>
-      <p style="margin:10px 0"><b>Uthavna / Prayer Meet:</b><br>${v('t2')}</p>
-      <p><b>Venue:</b> ${v('t3')}</p>
-    </div>`;
-  } else if (curTpl === 'project') {
-    box.innerHTML = `<div style="border:4px double #1d4ed8;padding:30px;text-align:center">
-      <h3 style="color:#1d4ed8;text-transform:uppercase">${v('t1')}</h3>
-      <div style="margin:36px 0"><small>PROJECT REPORT ON</small><h2 style="font-size:24px;margin-top:6px">${v('t2')}</h2></div>
-      <div style="display:flex;justify-content:space-between;margin-top:44px;text-align:left;font-size:13px">
-        <div><b>Submitted By:</b><br>${v('t3')}</div>
-        <div><b>Submitted To:</b><br>${v('t4')}</div>
-      </div>
-    </div>`;
-  } else if (curTpl === 'notice') {
-    box.innerHTML = `<div style="border:6px solid #dc2626;padding:40px 20px;text-align:center;border-radius:12px">
-      <h1 style="font-size:36px;color:#dc2626;margin-bottom:14px">${v('t1')}</h1>
-      <p style="font-size:18px;font-weight:700">${v('t2')}</p>
-    </div>`;
-  }
-}
-
-function printTemplatePreview() {
-  printHtmlContent(document.getElementById('tplPreviewBox').innerHTML);
-}
-
-// More Shop Tools
-function printRateListTool() {
-  const title = document.getElementById('rlTitle').value;
-  const lines = document.getElementById('rlBody').value.split('\n').map(l => `<div style="padding:10px 0;border-bottom:1px dashed #cbd5e1;font-size:20px;font-weight:700">${l}</div>`).join('');
-  printHtmlContent(`<div style="padding:32px;border:3px solid #0f172a;text-align:center"><h1 style="font-size:30px;margin-bottom:6px">${state.shop.name}</h1><h2 style="color:#ea580c;margin-bottom:20px">${title}</h2>${lines}</div>`);
-}
-
-function runCalc() {
-  const p = parseFloat(document.getElementById('calcP').value) || 0;
-  const c = parseFloat(document.getElementById('calcC').value) || 0;
-  const r = parseFloat(document.getElementById('calcR').value) || 0;
-  const d = parseFloat(document.getElementById('calcD').value) || 0;
-  const total = p * c * r * (1 - d / 100);
-  document.getElementById('calcOut').textContent = `Total: ₹${total.toFixed(2)}`;
-}
-
-async function mergePdfs() {
-  const files = document.getElementById('pdfMergeFiles').files;
-  if (!files.length) return toast('Select PDF file(s) first!');
-  const rot = parseInt(document.getElementById('pdfRot').value) || 0;
-  const { PDFDocument, degrees } = PDFLib;
-  const merged = await PDFDocument.create();
-  for (const f of files) {
-    const doc = await PDFDocument.load(await f.arrayBuffer());
-    const pages = await merged.copyPages(doc, doc.getPageIndices());
-    pages.forEach(p => { if (rot) p.setRotation(degrees(rot)); merged.addPage(p); });
-  }
-  const blob = new Blob([await merged.save()], { type: 'application/pdf' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'PrintDwar-Merged.pdf'; a.click();
-  toast('✅ Merged PDF downloaded!');
-}
-
-function compressImage() {
-  const file = document.getElementById('compFile').files[0];
-  if (!file) return toast('Select an image first!');
-  const q = (parseInt(document.getElementById('compQ').value) || 70) / 100;
-  const img = new Image();
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    const sc = Math.min(1, 1200 / img.width);
-    c.width = img.width * sc; c.height = img.height * sc;
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    c.toBlob(b => {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'PrintDwar-Compressed.jpg'; a.click();
-      toast(`✅ Compressed to ${(b.size / 1024).toFixed(0)} KB!`);
-    }, 'image/jpeg', q);
-  };
-  img.src = URL.createObjectURL(file);
-}
-
-/* ==================== SHOP QR CODE & 8 POSTER DESIGNS ==================== */
-const POSTER_THEMES = [
-  { id: 'signature', name: 'Signature', bg: 'linear-gradient(180deg,#fff7ed 0%,#ea580c 28%,#ea580c 72%,#ffffff 72%)', col: '#0f172a', hCol: '#ffffff', miniBg: '#ea580c', miniCol: '#fff' },
-  { id: 'midnight', name: 'Midnight', bg: 'linear-gradient(135deg,#020617,#1e1b4b)', col: '#f8fafc', hCol: '#38bdf8', miniBg: '#0f172a', miniCol: '#38bdf8' },
-  { id: 'counter', name: 'Counter ticket', bg: 'linear-gradient(180deg,#eff6ff 0%,#ffffff 100%)', col: '#1e3a8a', hCol: '#2563eb', miniBg: '#dbeafe', miniCol: '#1d4ed8' },
-  { id: 'digital', name: 'Digital Seva', bg: 'linear-gradient(135deg,#064e3b,#0b6e4f)', col: '#ecfdf5', hCol: '#6ee7b7', miniBg: '#0b6e4f', miniCol: '#fff' },
-  { id: 'wall', name: 'Wall poster', bg: 'linear-gradient(180deg,#facc15 0%,#111827 32%,#111827 78%,#facc15 78%)', col: '#ffffff', hCol: '#facc15', miniBg: '#facc15', miniCol: '#111' },
-  { id: 'studio', name: 'Studio', bg: '#ffffff', col: '#0f172a', hCol: '#0f172a', miniBg: '#f1f5f9', miniCol: '#0f172a' },
-  { id: 'phone', name: 'Phone to print', bg: 'linear-gradient(135deg,#4f46e5,#7c3aed)', col: '#ffffff', hCol: '#fde047', miniBg: '#6d28d9', miniCol: '#fff' },
-  { id: 'campus', name: 'Campus', bg: 'linear-gradient(135deg,#fef08a,#fed7aa)', col: '#1e293b', hCol: '#ea580c', miniBg: '#fde047', miniCol: '#ea580c' }
-];
-let qrSubTab = 'poster';
-
-function setQrSubTab(t) {
-  qrSubTab = t;
-  document.getElementById('qrTabPoster').classList.toggle('active', t === 'poster');
-  document.getElementById('qrTabRate').classList.toggle('active', t === 'ratelist');
-  updatePosterPreview();
-}
-
-function renderQrDesigner() {
-  document.getElementById('qrShopLinkText').textContent = getShopUrl();
-  document.getElementById('pShopName').value = state.shop.name;
-  document.getElementById('pServices').value = state.poster.services;
-  document.getElementById('pLang').value = state.poster.lang;
-  document.getElementById('pPaper').value = state.poster.paper;
-  document.getElementById('pLandscape').checked = state.poster.landscape;
-  document.getElementById('pInkSaver').checked = state.poster.inkSaver;
-  document.getElementById('pContact').value = state.poster.contact || state.shop.phone;
-  document.getElementById('pInstr').value = state.poster.instr;
-
-  const grid = document.getElementById('posterThemeGrid');
-  grid.innerHTML = POSTER_THEMES.map(t => `
-    <div class="poster-thumb ${state.poster.theme === t.id ? 'active' : ''}" onclick="selectPosterTheme('${t.id}')">
-      <div class="mini-box" style="background:${t.miniBg};color:${t.miniCol}">QR</div>
-      <span>${t.name}</span>
-    </div>`).join('');
-
-  const qrBox = document.getElementById('posterQrCode');
-  qrBox.innerHTML = '';
-  new QRCode(qrBox, { text: getShopUrl(), width: 170, height: 170 });
-  updatePosterPreview();
-}
-
-function selectPosterTheme(id) {
-  state.poster.theme = id;
-  saveState();
-  renderQrDesigner();
-}
-
-function loadPosterLogo(file) {
-  if (!file) return;
-  const r = new FileReader();
-  r.onload = () => { state.poster.logo = r.result; saveState(); updatePosterPreview(); };
-  r.readAsDataURL(file);
-}
-
-function resetPosterCustom() {
-  state.poster = { ...DEFAULT_STATE.poster };
-  saveState();
-  renderQrDesigner();
-  toast('Poster customization reset');
-}
-
-function updatePosterPreview() {
-  const sName = document.getElementById('pShopName').value || state.shop.name;
-  const serv = document.getElementById('pServices').value;
-  const lang = document.getElementById('pLang').value;
-  const ink = document.getElementById('pInkSaver').checked;
-  const contact = document.getElementById('pContact').value;
-  const instr = document.getElementById('pInstr').value;
-
-  state.poster.services = serv; state.poster.lang = lang; state.poster.inkSaver = ink;
-  state.poster.contact = contact; state.poster.instr = instr;
-  saveState();
-
-  const sheet = document.getElementById('livePosterSheet');
-  const t = POSTER_THEMES.find(x => x.id === state.poster.theme) || POSTER_THEMES[0];
-
-  if (ink) {
-    sheet.style.background = '#ffffff';
-    sheet.style.color = '#000000';
-    sheet.style.border = '3px solid #000000';
-    document.getElementById('livePosterHeadline').style.color = '#000000';
-  } else {
-    sheet.style.background = t.bg;
-    sheet.style.color = t.col;
-    sheet.style.border = '1px solid var(--line)';
-    document.getElementById('livePosterHeadline').style.color = t.hCol;
-  }
-
-  const logoEl = document.getElementById('livePosterLogo');
-  if (state.poster.logo) { logoEl.src = state.poster.logo; logoEl.classList.remove('hide'); } else { logoEl.classList.add('hide'); }
-
-  document.getElementById('livePosterShop').textContent = sName;
-  document.getElementById('livePosterServices').textContent = serv;
-  document.getElementById('livePosterHeadline').textContent = lang === 'hi' ? 'प्रिंट के लिए स्कैन करें' : lang === 'hinglish' ? 'Scan karein, print lein' : 'Scan to print';
-  document.getElementById('livePosterSteps').textContent = lang === 'hi' ? 'QR स्कैन करें → फ़ाइल भेजें → प्रिंट लें' : 'Scan QR → Upload file → Collect print';
-  document.getElementById('livePosterContact').textContent = contact;
-  document.getElementById('livePosterInstr').textContent = instr;
-
-  const rateBox = document.getElementById('livePosterRates');
-  if (qrSubTab === 'ratelist') {
-    rateBox.classList.remove('hide');
-    rateBox.innerHTML = `<b>Print Rates:</b> B&amp;W ₹${state.shop.bwRate}/pg · Colour ₹${state.shop.colorRate}/pg${state.shop.offerA3 ? ` · A3 ₹${state.shop.a3Rate}/pg` : ''}`;
-  } else {
-    rateBox.classList.add('hide');
-  }
-}
-
-function printQrPoster() {
-  printHtmlContent(document.getElementById('livePosterSheet').outerHTML);
-}
-
-function downloadQrPng(containerId) {
-  const canvas = document.querySelector(`#${containerId} canvas`);
-  if (!canvas) return toast('QR not ready yet');
-  const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = `${state.shop.slug}-QR.png`; a.click();
-}
-
-/* ==================== SHOP SETTINGS ==================== */
-function populateSettings() {
-  const sel = document.getElementById('setState');
-  if (!sel.options.length) sel.innerHTML = INDIAN_STATES.map(s => `<option value="${s}">${s}</option>`).join('');
-  document.getElementById('setBw').value = state.shop.bwRate;
-  document.getElementById('setCol').value = state.shop.colorRate;
-  document.getElementById('setCustPhotoCount').checked = state.shop.custPhotoCount;
-  document.getElementById('setMultiPerson').checked = state.shop.multiPerson;
-  document.getElementById('setDiffDouble').checked = state.shop.diffDouble;
-  document.getElementById('doubleRateBox').classList.toggle('hide', !state.shop.diffDouble);
-  document.getElementById('setBw2').value = state.shop.bwDouble;
-  document.getElementById('setCol2').value = state.shop.colorDouble;
-  document.getElementById('setOfferA3').checked = state.shop.offerA3;
-  document.getElementById('a3RateBox').classList.toggle('hide', !state.shop.offerA3);
-  document.getElementById('setA3Rate').value = state.shop.a3Rate;
-  document.getElementById('setShopName').value = state.shop.name;
-  document.getElementById('setPhone').value = state.shop.phone;
-  document.getElementById('setAddress').value = state.shop.address;
-  document.getElementById('setCity').value = state.shop.city;
-  sel.value = state.shop.state;
-  document.getElementById('setOwner').value = state.shop.owner;
-  document.getElementById('setUpi').value = state.shop.upi;
-  document.getElementById('setPin').value = state.shop.freePin;
-  document.getElementById('setMaxPages').value = state.shop.maxPages;
-  document.getElementById('setNotifOn').checked = state.sounds.notif;
-  document.getElementById('setSndNew').checked = state.sounds.new;
-  document.getElementById('setSndStart').checked = state.sounds.start;
-  document.getElementById('setSndDone').checked = state.sounds.done;
-  document.getElementById('setAutoFinish').checked = state.sounds.autoFinish;
-  selectPayMode(state.shop.payMode, false);
-  updateSettingsExample();
-}
-
-function selectPayMode(mode, save = true) {
-  document.querySelectorAll('input[name="payMode"]').forEach(r => {
-    r.checked = r.value === mode;
-    r.closest('.radio-card').classList.toggle('active', r.value === mode);
-  });
-  document.getElementById('freePinBox').classList.toggle('hide', mode !== 'free');
-  if (save) { state.shop.payMode = mode; saveState(); }
-}
-
-function updateSettingsExample() {
-  const bw = parseFloat(document.getElementById('setBw').value) || 0;
-  const col = parseFloat(document.getElementById('setCol').value) || 0;
-  document.getElementById('setRateExample').innerHTML = `Example: 5 pages × 1 copy = <b>₹${(5 * bw).toFixed(2)} B&amp;W</b> · <b>₹${(5 * col).toFixed(2)} Colour</b>`;
-}
-
-function saveAllSettings() {
-  state.shop.bwRate = parseFloat(document.getElementById('setBw').value) || 2;
-  state.shop.colorRate = parseFloat(document.getElementById('setCol').value) || 10;
-  state.shop.custPhotoCount = document.getElementById('setCustPhotoCount').checked;
-  state.shop.multiPerson = document.getElementById('setMultiPerson').checked;
-  state.shop.diffDouble = document.getElementById('setDiffDouble').checked;
-  state.shop.bwDouble = parseFloat(document.getElementById('setBw2').value) || 1.5;
-  state.shop.colorDouble = parseFloat(document.getElementById('setCol2').value) || 8;
-  state.shop.offerA3 = document.getElementById('setOfferA3').checked;
-  state.shop.a3Rate = parseFloat(document.getElementById('setA3Rate').value) || 15;
-  state.shop.name = document.getElementById('setShopName').value.trim() || state.shop.name;
-  state.shop.phone = document.getElementById('setPhone').value.trim();
-  state.shop.address = document.getElementById('setAddress').value.trim();
-  state.shop.city = document.getElementById('setCity').value.trim();
-  state.shop.state = document.getElementById('setState').value;
-  state.shop.owner = document.getElementById('setOwner').value.trim();
-  state.shop.upi = document.getElementById('setUpi').value.trim();
-  state.shop.freePin = document.getElementById('setPin').value.trim();
-  state.shop.maxPages = parseInt(document.getElementById('setMaxPages').value) || 20;
-  state.sounds.notif = document.getElementById('setNotifOn').checked;
-  state.sounds.autoFinish = document.getElementById('setAutoFinish').checked;
-  saveState();
-  refreshAllUI();
-  toast('✅ All shop settings saved!');
-}
-
-/* ==================== TOP SHOPS LEADERBOARD ==================== */
-function togglePublicTop(val) { state.shop.publicTop = val; saveState(); toast(val ? 'Shop shown on Top Shops!' : 'Shop hidden from Top Shops'); }
-
-function renderLeaderboard(period) {
-  document.getElementById('lbMonthBtn').classList.toggle('active', period === 'month');
-  document.getElementById('lbAllBtn').classList.toggle('active', period === 'all');
-  const mult = period === 'all' ? 8 : 1;
-  const userDone = state.orders.filter(o => o.status === 'done').length * mult + (period === 'all' ? 42 : 12);
-  const shops = [
-    { name: 'Gurukripa Mobile & Print', city: 'Jaipur', pts: 48 * mult },
-    { name: 'Digital India E-Mitra', city: 'Alwar', pts: 34 * mult },
-    { name: 'Balaji Telecom & CSC', city: 'Kota', pts: 29 * mult },
-    { name: 'Sainik Cyber Cafe', city: 'Sikar', pts: 22 * mult },
-    { name: 'Nithya Jan Seva Kendra', city: 'Agra', pts: 15 * mult }
-  ];
-  if (state.shop.publicTop) shops.push({ name: `${state.shop.name} (You)`, city: state.shop.city, pts: userDone, isMe: true });
-  shops.sort((a, b) => b.pts - a.pts);
-
-  document.getElementById('leaderboardList').innerHTML = shops.map((s, i) => `
-    <div class="flex-between" style="padding:12px 14px;border-bottom:1px solid var(--line);${s.isMe ? 'background:var(--orange-soft);border-radius:10px;font-weight:700' : ''}">
-      <div class="flex-row">
-        <span style="width:28px;font-weight:800;color:var(--orange)">#${i + 1}</span>
-        <div><b>${s.name}</b><br><small style="color:var(--muted)">${s.city}</small></div>
-      </div>
-      <div style="text-align:right"><b style="color:var(--emerald)">${s.pts}</b><br><small style="color:var(--muted)">orders</small></div>
-    </div>`).join('');
-}
-
-/* ==================== CUSTOMER ORDER VIEW ==================== */
-function populateCustomerView() {
-  document.getElementById('custShopName').textContent = state.shop.name;
-  document.getElementById('custShopAddr').textContent = `${state.shop.address}, ${state.shop.city}`;
-  document.getElementById('custRatesPill').textContent = state.shop.payMode === 'free'
-    ? '🎉 Free Printing Enabled'
-    : `B&W ₹${state.shop.bwRate}/pg · Colour ₹${state.shop.colorRate}/pg${state.shop.offerA3 ? ` · A3 ₹${state.shop.a3Rate}/pg` : ''}`;
-  updateCustTotal();
-}
-
-function updateCustTotal() {
-  const pages = parseInt(document.getElementById('cPages').value) || 1;
-  const copies = parseInt(document.getElementById('cCopies').value) || 1;
-  const mode = document.getElementById('cMode').value;
-  const paper = document.getElementById('cPaper').value;
-  const sides = document.getElementById('cSides').value;
-
-  let rate = mode === 'color' ? state.shop.colorRate : state.shop.bwRate;
-  if (paper === 'A3' && state.shop.offerA3) rate = state.shop.a3Rate;
-  else if (sides === '2' && state.shop.diffDouble) rate = mode === 'color' ? state.shop.colorDouble : state.shop.bwDouble;
-
-  const total = state.shop.payMode === 'free' ? 0 : pages * copies * rate;
-  document.getElementById('cTotalAmt').textContent = `₹${total.toFixed(2)}`;
-
-  const upiBox = document.getElementById('custUpiBox');
-  if (total > 0 && state.shop.upi && (state.shop.payMode === 'upi' || state.shop.payMode === 'both')) {
-    upiBox.classList.remove('hide');
-    const qrEl = document.getElementById('custUpiQr');
-    qrEl.innerHTML = '';
-    const upiUri = `upi://pay?pa=${encodeURIComponent(state.shop.upi)}&pn=${encodeURIComponent(state.shop.name)}&am=${total.toFixed(2)}&cu=INR`;
-    new QRCode(qrEl, { text: upiUri, width: 120, height: 120 });
-  } else {
-    upiBox.classList.add('hide');
-  }
-  return total;
-}
-
-function submitCustomerOrder(e) {
-  e.preventDefault();
-  const fileEl = document.getElementById('cFile');
-  const fileName = fileEl.files[0] ? fileEl.files[0].name : 'customer-document.pdf';
-  const total = updateCustTotal();
-  const ord = {
-    id: 'PD-' + Math.floor(4100 + Math.random() * 899),
-    customer: document.getElementById('cName').value.trim(),
-    file: fileName,
-    type: fileName.toLowerCase().endsWith('.pdf') ? 'PDF' : 'IMG',
-    pages: parseInt(document.getElementById('cPages').value) || 1,
-    copies: parseInt(document.getElementById('cCopies').value) || 1,
-    mode: document.getElementById('cMode').value,
-    paper: document.getElementById('cPaper').value,
-    sides: parseInt(document.getElementById('cSides').value) || 1,
-    amount: total,
-    status: 'new',
-    note: document.getElementById('cNote').value.trim(),
-    createdAt: new Date().toISOString()
-  };
-  state.orders.unshift(ord);
-  state.notifications.unshift({ id: Date.now(), text: `New order #${ord.id} from ${ord.customer} (₹${total.toFixed(2)})`, read: false });
-  saveState();
-  playAlert('new');
-  toast(`🎉 Order #${ord.id} sent! Switching to Print Orders...`);
-  document.getElementById('custOrderForm').reset();
-  navigate('orders');
-}
-
-/* ==================== PRINT HELPER & NOTIFICATIONS ==================== */
-function printHtmlContent(html) {
-  const mount = document.getElementById('printMount');
-  mount.innerHTML = html;
-  mount.classList.remove('hide');
-  setTimeout(() => {
-    window.print();
-    mount.classList.add('hide');
-    mount.innerHTML = '';
-  }, 200);
-}
-
-function renderNotifs() {
-  const unread = state.notifications.filter(n => !n.read).length;
-  document.getElementById('bellDot').classList.toggle('hide', unread === 0);
-  document.getElementById('notifList').innerHTML = state.notifications.length
-    ? state.notifications.slice(0, 6).map(n => `<div style="padding:7px 4px;border-bottom:1px solid var(--line);${n.read ? 'opacity:0.6' : 'font-weight:700;color:var(--ink)'}">${n.text}</div>`).join('')
-    : '<p>No active notifications.</p>';
-}
-
-function markAllRead() {
-  state.notifications.forEach(n => n.read = true);
-  saveState();
-  renderNotifs();
-  toast('All notifications marked read');
-}
-
-/* ==================== BOOTSTRAP ==================== */
-function refreshAllUI() {
-  document.getElementById('topDateStr').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-  const initials = state.shop.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-  document.getElementById('topAvatar').textContent = initials;
-  document.getElementById('topShopShort').textContent = state.shop.name.slice(0, 16);
-  document.getElementById('ddShopName').textContent = state.shop.name;
-  document.getElementById('ddOwnerName').textContent = state.shop.owner;
-  document.getElementById('topSndNew').checked = state.sounds.new;
-  document.getElementById('topSndStart').checked = state.sounds.start;
-  document.getElementById('topSndDone').checked = state.sounds.done;
-  document.getElementById('chkPublicTop').checked = state.shop.publicTop;
-  setLang(state.lang);
-  renderNotifs();
-  renderDashboard();
-}
-
-window.onload = () => {
-  refreshAllUI();
-  runCalc();
-  // If opened with ?shop=..., open Customer Order View directly
-  if (new URLSearchParams(location.search).get('shop')) {
-    navigate('customer');
-  }
-};
-</script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
