@@ -1,20 +1,132 @@
-<!doctype html><html lang="hi-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PrintDwar - Free Tools</title><link rel="stylesheet" href="style.css"></head><body>
-<header><b>PrintDwar</b><a href="index.html">Home</a><a href="shop.html">Dukaandaar</a><a href="tools.html">Free Tools</a></header>
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PrintDwar - Free Tools</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <b>PrintDwar</b>
+  <a href="index.html">Home</a>
+  <a href="shop.html">Dukaandaar</a>
+  <a href="tools.html">Free Tools</a>
+</header>
 <main>
-<div class="card noprint"><p>Saare tools aapke browser me chalte hain; file kahin upload nahi hoti.</p></div>
-<div class="card noprint"><h2>Passport photo sheet (A4)</h2><input id="pp" type="file" accept="image/*"><label>Photos<input id="ppn" type="number" value="8" min="1" max="30"></label><button onclick="passport()">Banayein aur print</button></div>
-<div class="card noprint"><h2>Aadhaar / PAN card layout</h2><small>Aage aur peeche ki photo daalein. Card crop karne ke liye % badlein.</small>
-<input id="c1" type="file" accept="image/*"><input id="c2" type="file" accept="image/*"><label>Kinaare se crop %<input id="crop" type="number" value="0" min="0" max="30"></label><button onclick="idcard()">Print</button></div>
-<div class="card noprint"><h2>PDF jodein / pages nikaalein / ghumayein</h2><input id="mf" type="file" accept=".pdf" multiple><input id="mr" placeholder="Pages (khali = sab), jaise 1-3,5"><label>Rotate<select id="rot"><option>0</option><option>90</option><option>180</option><option>270</option></select></label><button onclick="merge()">Download</button></div>
-<div class="card noprint"><h2>PDF compress</h2><small>Pages photo ban jate hain (text select nahi hoga). Kabhi file badi bhi ho sakti hai.</small><input id="cp" type="file" accept=".pdf"><button onclick="cpdf()">Download</button></div>
-<div class="card noprint"><h2>PDF par text likhein</h2><input id="ef" type="file" accept=".pdf"><input id="et" placeholder="Text (English)"><div class="row"><label>Page<input id="ep" type="number" value="1" min="1"></label><label>X<input id="ex" type="number" value="50"></label><label>Y (neeche se)<input id="ey" type="number" value="50"></label></div><button onclick="edit()">Download</button></div>
-<div class="card noprint"><h2>Image compress</h2><input id="ci" type="file" accept="image/*"><label>Max KB<input id="kb" type="number" value="100" min="10"></label><button onclick="cimg()">Download</button></div>
-<div class="card noprint"><h2>Word (.docx) se PDF</h2><small>Print dialog me "Save as PDF" chunein. Layout thoda badal sakta hai.</small><input id="wd" type="file" accept=".docx"><button onclick="word()">Convert</button></div>
-<div class="card noprint"><h2>Cost calculator</h2><div class="row"><input id="kp" type="number" placeholder="Pages"><input id="kc" type="number" placeholder="Copies" value="1"><input id="kr" type="number" placeholder="Rate ₹" value="2"></div><b id="kt"></b></div>
-<div class="card noprint"><h2>Rate list</h2><input id="rn" placeholder="Dukaan ka naam"><textarea id="rl" rows="5">B&amp;W print - ₹2
+  <div class="card noprint">
+    <h1>Free Print &amp; Photo Tools</h1>
+    <p>Saare tools 100% free hain aur seedha aapke browser mein chalte hain. Koi file server par upload nahi hoti.</p>
+  </div>
+
+  <!-- 1. Free Background Remover -->
+  <div class="card noprint">
+    <h2>✨ Free Background Remover</h2>
+    <small>Plain/white background 1 second mein hatayein, ya AI se kisi bhi photo ka background remove karein (bilkul free).</small>
+    <input id="bgFile" type="file" accept="image/*">
+    <div class="row">
+      <label>Naya background color
+        <select id="bgColor">
+          <option value="transparent">Transparent (PNG)</option>
+          <option value="#ffffff">White (Passport)</option>
+          <option value="#dbeafe">Light Blue</option>
+          <option value="#1d4ed8">Royal Blue</option>
+          <option value="#f1f5f9">Light Grey</option>
+        </select>
+      </label>
+      <label>Sensitivity (Plain BG ke liye)
+        <input id="bgTol" type="number" value="40" min="5" max="150">
+      </label>
+    </div>
+    <button onclick="removePlainBg()">⚡ Fast Remove (Plain BG)</button>
+    <button class="alt" id="aiBgBtn" onclick="removeAiBg()">🤖 AI Auto Remove (Free)</button>
+    <p><small id="bgStatus"></small></p>
+    <div id="bgPreview" style="margin-top:10px;text-align:center"></div>
+  </div>
+
+  <!-- 2. Passport Photo Sheet -->
+  <div class="card noprint">
+    <h2>Passport photo sheet (A4)</h2>
+    <input id="pp" type="file" accept="image/*">
+    <label>Photos ki sankhya<input id="ppn" type="number" value="8" min="1" max="30"></label>
+    <button onclick="passport()">Banayein aur print</button>
+  </div>
+
+  <!-- 3. Aadhaar / PAN Card Layout -->
+  <div class="card noprint">
+    <h2>Aadhaar / PAN card layout</h2>
+    <small>Aage aur peeche ki photo daalein. Card crop karne ke liye % badlein.</small>
+    <input id="c1" type="file" accept="image/*">
+    <input id="c2" type="file" accept="image/*">
+    <label>Kinaare se crop %<input id="crop" type="number" value="0" min="0" max="30"></label>
+    <button onclick="idcard()">Print</button>
+  </div>
+
+  <!-- 4. PDF Merge / Rotate -->
+  <div class="card noprint">
+    <h2>PDF jodein / ghumayein</h2>
+    <input id="mf" type="file" accept=".pdf" multiple>
+    <label>Rotate
+      <select id="rot"><option>0</option><option>90</option><option>180</option><option>270</option></select>
+    </label>
+    <button onclick="merge()">Download</button>
+  </div>
+
+  <!-- 5. PDF Text Edit -->
+  <div class="card noprint">
+    <h2>PDF par text likhein</h2>
+    <input id="ef" type="file" accept=".pdf">
+    <input id="et" placeholder="Text (English)">
+    <div class="row">
+      <label>Page<input id="ep" type="number" value="1" min="1"></label>
+      <label>X<input id="ex" type="number" value="50"></label>
+      <label>Y (neeche se)<input id="ey" type="number" value="50"></label>
+    </div>
+    <button onclick="edit()">Download</button>
+  </div>
+
+  <!-- 6. Image Compress -->
+  <div class="card noprint">
+    <h2>Image compress</h2>
+    <input id="ci" type="file" accept="image/*">
+    <label>Quality (0.1 - 0.9)<input id="qval" type="number" step="0.1" value="0.7" min="0.1" max="0.9"></label>
+    <button onclick="cimg()">Download</button>
+  </div>
+
+  <!-- 7. Word to PDF -->
+  <div class="card noprint">
+    <h2>Word (.docx) se PDF</h2>
+    <small>Print dialog mein "Save as PDF" chunein.</small>
+    <input id="wd" type="file" accept=".docx">
+    <button onclick="word()">Convert</button>
+  </div>
+
+  <!-- 8. Cost Calculator -->
+  <div class="card noprint">
+    <h2>Cost calculator</h2>
+    <div class="row">
+      <input id="kp" type="number" placeholder="Pages">
+      <input id="kc" type="number" placeholder="Copies" value="1">
+      <input id="kr" type="number" placeholder="Rate ₹" value="2">
+    </div>
+    <b id="kt"></b>
+  </div>
+
+  <!-- 9. Rate List -->
+  <div class="card noprint">
+    <h2>Rate list</h2>
+    <input id="rn" placeholder="Dukaan ka naam">
+    <textarea id="rl" rows="5">B&amp;W print - ₹2
 Colour print - ₹10
-Passport photo (8) - ₹50</textarea><button onclick="rates()">Print</button></div>
-<div id="out"></div></main>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script><script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script><script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script><script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script><script src="tools.js"></script>
-</body></html>
+Passport photo (8) - ₹50</textarea>
+    <button onclick="rates()">Print</button>
+  </div>
+
+  <div id="out"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="tools.js"></script>
+</body>
+</html>

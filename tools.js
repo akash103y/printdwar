@@ -8,7 +8,103 @@ function downloadBlob(blob, filename) {
   a.click();
 }
 
-// Passport photo sheet
+// 1A. Fast Remove (Plain / White Background - 100% Free & Instant)
+window.removePlainBg = () => {
+  const file = document.getElementById('bgFile').files[0];
+  const bgColor = document.getElementById('bgColor').value;
+  const tol = parseInt(document.getElementById('bgTol').value) || 40;
+  const status = document.getElementById('bgStatus');
+  const preview = document.getElementById('bgPreview');
+
+  if (!file) return alert('Pehle photo chunein.');
+  status.textContent = 'Process ho raha hai...';
+
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imgData.data;
+    // Top-left pixel ko background color maanein
+    const r0 = d[0], g0 = d[1], b0 = d[2];
+
+    for (let i = 0; i < d.length; i += 4) {
+      const dist = Math.hypot(d[i] - r0, d[i + 1] - g0, d[i + 2] - b0);
+      if (dist < tol) {
+        d[i + 3] = 0;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const finalCanvas = document.createElement('canvas');
+    finalCanvas.width = canvas.width;
+    finalCanvas.height = canvas.height;
+    const fctx = finalCanvas.getContext('2d');
+    if (bgColor !== 'transparent') {
+      fctx.fillStyle = bgColor;
+      fctx.fillRect(0, 0, finalCanvas.width, finalCanvas.height);
+    }
+    fctx.drawImage(canvas, 0, 0);
+
+    finalCanvas.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      preview.innerHTML = `<img src="${url}" style="max-height:260px;border:1px dashed #94a3b8;background:repeating-conic-gradient(#e2e8f0 0% 25%, #fff 0% 50%) 50%/16px 16px"><br><button id="dlBg">Download Photo</button>`;
+      document.getElementById('dlBg').onclick = () => downloadBlob(blob, 'bg-removed.png');
+      status.textContent = 'Taiyar! Background hat gaya hai.';
+    }, 'image/png');
+  };
+  img.src = URL.createObjectURL(file);
+};
+
+// 1B. AI Auto Remove (Browser-based, 100% Free, No API Key)
+window.removeAiBg = async () => {
+  const file = document.getElementById('bgFile').files[0];
+  const bgColor = document.getElementById('bgColor').value;
+  const status = document.getElementById('bgStatus');
+  const preview = document.getElementById('bgPreview');
+  const btn = document.getElementById('aiBgBtn');
+
+  if (!file) return alert('Pehle photo chunein.');
+  btn.disabled = true;
+  status.textContent = 'AI model load ho raha hai (pehli baar ~20-40 sec lag sakte hain)...';
+
+  try {
+    const mod = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/+esm');
+    const removeBackground = mod.default || mod.removeBackground;
+    const blob = await removeBackground(file);
+
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      if (bgColor !== 'transparent') {
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.drawImage(img, 0, 0);
+      canvas.toBlob(outBlob => {
+        const url = URL.createObjectURL(outBlob);
+        preview.innerHTML = `<img src="${url}" style="max-height:260px;border:1px dashed #94a3b8;background:repeating-conic-gradient(#e2e8f0 0% 25%, #fff 0% 50%) 50%/16px 16px"><br><button id="dlAiBg">Download HD Photo</button>`;
+        document.getElementById('dlAiBg').onclick = () => downloadBlob(outBlob, 'ai-bg-removed.png');
+        status.textContent = 'AI ne background hata diya!';
+      }, 'image/png');
+    };
+    img.src = URL.createObjectURL(blob);
+  } catch (err) {
+    status.textContent = 'AI load nahi ho paya. Kripya "Fast Remove" try karein ya internet check karein.';
+    console.error(err);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// 2. Passport photo sheet
 window.passport = async () => {
   const file = document.getElementById('pp').files[0];
   const n = parseInt(document.getElementById('ppn').value) || 8;
@@ -20,7 +116,7 @@ window.passport = async () => {
   setTimeout(() => window.print(), 300);
 };
 
-// ID Card layout
+// 3. ID Card layout
 window.idcard = () => {
   const f1 = document.getElementById('c1').files[0];
   const f2 = document.getElementById('c2').files[0];
@@ -32,7 +128,7 @@ window.idcard = () => {
   setTimeout(() => window.print(), 300);
 };
 
-// PDF Merge / Extract / Rotate
+// 4. PDF Merge / Rotate
 window.merge = async () => {
   const files = document.getElementById('mf').files;
   if (!files.length) return alert('PDF chunein.');
@@ -51,9 +147,10 @@ window.merge = async () => {
   downloadBlob(new Blob([bytes], { type: 'application/pdf' }), 'merged.pdf');
 };
 
-// Image Compress
+// 5. Image Compress
 window.cimg = () => {
   const file = document.getElementById('ci').files[0];
+  const q = parseFloat(document.getElementById('qval').value) || 0.7;
   if (!file) return alert('Image chunein.');
   const img = new Image();
   img.onload = () => {
@@ -63,12 +160,12 @@ window.cimg = () => {
     canvas.width = img.width * scale;
     canvas.height = img.height * scale;
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(b => downloadBlob(b, 'compressed.jpg'), 'image/jpeg', 0.7);
+    canvas.toBlob(b => downloadBlob(b, 'compressed.jpg'), 'image/jpeg', q);
   };
   img.src = URL.createObjectURL(file);
 };
 
-// PDF text edit
+// 6. PDF text edit
 window.edit = async () => {
   const file = document.getElementById('ef').files[0];
   const text = document.getElementById('et').value;
@@ -85,7 +182,7 @@ window.edit = async () => {
   downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), 'edited.pdf');
 };
 
-// Word to PDF
+// 7. Word to PDF
 window.word = async () => {
   const file = document.getElementById('wd').files[0];
   if (!file) return alert('.docx file chunein.');
@@ -94,7 +191,7 @@ window.word = async () => {
   setTimeout(() => window.print(), 300);
 };
 
-// Cost Calculator
+// 8. Cost Calculator
 ['kp', 'kc', 'kr'].forEach(id => {
   document.getElementById(id).addEventListener('input', () => {
     const p = parseFloat(document.getElementById('kp').value) || 0;
@@ -104,7 +201,7 @@ window.word = async () => {
   });
 });
 
-// Rate list print
+// 9. Rate list print
 window.rates = () => {
   const name = document.getElementById('rn').value || 'Rate List';
   const list = document.getElementById('rl').value.replace(/\n/g, '<br>');
