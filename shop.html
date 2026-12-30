@@ -1,0 +1,18 @@
+<!doctype html><html lang="hi-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrintDwar - Dukaandaar</title><link rel="stylesheet" href="style.css"></head><body>
+<header><b>PrintDwar</b><a href="index.html">Home</a><a href="shop.html">Dukaandaar</a><a href="tools.html">Free Tools</a></header>
+<main>
+<form id="auth" class="card noprint"><h2>Login / Register</h2>
+<input id="email" type="email" placeholder="Email" required><input id="pw" type="password" placeholder="Password (6+)" minlength="6" required>
+<button>Login</button><button type="button" class="alt" id="reg">Naya account</button></form>
+<div id="app" class="hide">
+<form id="prof" class="card noprint"><h2>Dukaan ki jaankari</h2>
+<input id="name" placeholder="Dukaan ka naam" required><input id="address" placeholder="Pata"><input id="upi" placeholder="UPI ID">
+<div class="row"><label>B&amp;W ₹/page<input id="bw" type="number" step="0.5" min="0" value="2"></label><label>Colour ₹/page<input id="color" type="number" step="0.5" min="0" value="10"></label></div>
+<button>Save</button><button type="button" class="alt" id="out">Logout</button></form>
+<div class="card" id="poster"><h2 id="pname"></h2><p>Scan karein, file bhejein, print lein</p><div id="qr" style="display:inline-block"></div><p><small id="url"></small></p>
+<div class="noprint"><button id="pposter">A4 poster print</button><button class="alt" id="newqr">Naya QR code</button></div></div>
+<div class="card noprint"><h2>Orders</h2><p><label><input type="checkbox" id="auto"> Auto print (naye PDF/photo orders)</label> <button class="alt" id="ref">Refresh</button></p>
+<p><small id="sum"></small></p><div id="orders"></div></div></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script><script src="shop.js"></script>
+</body></html>

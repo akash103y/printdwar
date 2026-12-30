@@ -1,0 +1,27 @@
+<!doctype html><html lang="hi-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrintDwar - QR se print</title><link rel="stylesheet" href="style.css"></head><body>
+<header><b>PrintDwar</b><a href="index.html">Home</a><a href="shop.html">Dukaandaar</a><a href="tools.html">Free Tools</a></header>
+<main>
+<section id="home" class="card"><h1>QR scan karo, file bhejo, print lo</h1>
+<p>Customer ko na app chahiye, na account, na apna number dena padta hai. Dukaan ke liye free.</p>
+<a class="btn" href="shop.html">Apni dukaan banayein</a> <a class="btn" href="tools.html">Free tools</a></section>
+<section id="order" class="hide">
+<div class="card"><h2 id="sname"></h2><small id="saddr"></small><p id="rates"></p></div>
+<form id="f" class="card">
+<label>Aapka naam<input id="cust" required maxlength="60"></label>
+<label>Files (PDF, JPG, PNG, WEBP, DOCX; 10 files, 5 MB each, total 12 MB)<input id="files" type="file" multiple accept=".pdf,.docx,.jpg,.jpeg,.png,.webp"></label>
+<label>Ya camera se photo<input id="cam" type="file" accept="image/*" capture="environment"></label>
+<div class="row"><label>Copies<input id="copies" type="number" min="1" max="50" value="1"></label>
+<label>Rang<select id="mode"><option value="bw">Black &amp; White</option><option value="color">Colour</option></select></label></div>
+<div class="row"><label>Paper<select id="paper"><option>A4</option><option>A3</option><option>Legal</option></select></label>
+<label>Sides<select id="sides"><option value="1">Ek taraf</option><option value="2">Dono taraf</option></select></label></div>
+<label>Page range (PDF, khali = sab)<input id="range" placeholder="1-3,5"></label>
+<label>Kul pages (anumaan ke liye)<input id="pages" type="number" min="1" value="1"></label>
+<label>Note<textarea id="note" maxlength="200"></textarea></label>
+<label>File kab delete ho<select id="keep"><option value="5">5 minute</option><option value="30" selected>30 minute</option><option value="120">2 ghante</option><option value="1440">24 ghante</option></select></label>
+<p><b id="est"></b></p><button id="send">Bhejein</button></form>
+<div id="done" class="card hide"><p>Counter par ye Print ID dikhayein</p><div class="big" id="pid"></div>
+<p>Status: <b id="st">new</b></p><div id="pay"></div><p>Cash se bhi de sakte hain.</p><button class="alt" id="cancel">Order cancel karein</button></div>
+</section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script><script src="customer.js"></script>
+</body></html>
