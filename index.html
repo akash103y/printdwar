@@ -1,320 +1,196 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>PrintDwar — QR Print Shop & Studio</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrintDwar — Smart Print Studio & QR Queue</title>
+  <link rel="stylesheet" href="./style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs" type="module"></script>
-  <script src="config.js"></script>
+  <script src="./config.js"></script>
 </head>
 <body>
-  <div id="appRoot" class="shell">
-    <!-- Sidebar (hidden on unauthenticated entry / public customer view) -->
-    <aside id="sidebar" class="sidebar hidden">
-      <div class="brand">PrintDwar <span class="pill">FREE</span></div>
-      <nav class="nav">
-        <button data-tab="dashboard" class="active">Dashboard</button>
-        <button data-tab="orders">Print Orders <span id="navBadge" class="badge">0</span></button>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">PD</div>
+        <div>
+          <strong>PrintDwar</strong>
+          <span class="pill">FREE MODE</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="navTabs">
+        <button data-tab="queue" class="active">Print Queue</button>
+        <button data-tab="qr">Customer QR & Token</button>
         <button data-tab="studio">Print Studio</button>
-        <button data-tab="tools">Editing Tools</button>
-        <button data-tab="qr">Shop QR Code</button>
-        <button data-tab="settings">Shop Settings</button>
-        <button data-tab="guides">Guides</button>
-        <button data-tab="top">Top Shops</button>
+        <button data-tab="poster">QR Poster Maker</button>
+        <button data-tab="docs">Biodata & Resume</button>
       </nav>
-      <div class="sidebar-foot">
-        <a id="waSupportLink" class="wa-btn" target="_blank" rel="noopener">
-          WhatsApp Support (Aakash Yadav)
-        </a>
-        <div class="tiny">Auto-delete active after print</div>
+
+      <div class="support-card">
+        <div class="support-title">Support Desk</div>
+        <div class="support-name">Aakash Yadav</div>
+        <div class="support-phone">+91 6377625255</div>
+        <a id="waSupportBtn" class="btn wa" target="_blank" rel="noopener">WhatsApp Support</a>
       </div>
     </aside>
 
-    <div class="main-wrap">
-      <header id="topbar" class="topbar hidden">
+    <main class="main">
+      <header class="topbar">
         <div>
-          <strong id="topTitle">Dashboard</strong>
-          <small id="topDate" class="muted"></small>
+          <h1 id="pageTitle">Print Queue</h1>
+          <p id="authStatus">Checking Supabase session...</p>
         </div>
-        <div class="top-actions">
-          <button id="langToggle" class="btn ghost">EN / हिं</button>
-          <button id="voiceToggle" class="btn ghost">Voice: ON</button>
-          <button id="logoutBtn" class="btn ghost">Log out</button>
+        <div class="auth-actions">
+          <input id="emailInput" type="email" placeholder="Shop email" />
+          <input id="passInput" type="password" placeholder="Password" />
+          <button id="loginBtn" class="btn primary">Sign In</button>
+          <button id="signupBtn" class="btn">Sign Up</button>
+          <button id="googleBtn" class="btn">Google</button>
+          <button id="logoutBtn" class="btn danger hidden">Logout</button>
         </div>
       </header>
 
-      <!-- 1. BLANK-SLATE AUTH SCREEN -->
-      <section id="authView" class="auth-card">
-        <div class="auth-left">
-          <div class="pill">100% FREE · NO TRIAL LOCK</div>
-          <h1>Create your shop QR code.</h1>
-          <p class="muted">Sign up or continue with Google to start with a clean, blank shop workspace.</p>
-          <ol class="steps-list">
-            <li><b>01</b> Shop details & QR link</li>
-            <li><b>02</b> Default print rates</li>
-            <li><b>03</b> Auto-deleted customer orders</li>
-          </ol>
+      <!-- TAB 1: QUEUE -->
+      <section id="tab-queue" class="tab-panel active">
+        <div class="stats-grid">
+          <div class="stat"><span>Total Orders</span><strong id="statTotal">0</strong></div>
+          <div class="stat"><span>New / Printing</span><strong id="statNew">0</strong></div>
+          <div class="stat"><span>Completed</span><strong id="statDone">0</strong></div>
+          <div class="stat"><span>Est. Revenue</span><strong id="statRevenue">₹0</strong></div>
         </div>
-        <div class="auth-right glass">
-          <div class="tabs-inline">
-            <button id="tabSignin" class="active">Sign in</button>
-            <button id="tabSignup">Create account</button>
-          </div>
-          <button id="googleBtn" class="btn secondary full">Continue with Google</button>
-          <form id="authForm" class="stack">
-            <input id="authName" class="hidden" placeholder="Your name (optional)" autocomplete="name" />
-            <input id="authEmail" type="email" placeholder="you@example.com" required autocomplete="email" />
-            <input id="authPassword" type="password" placeholder="Password (6+ chars)" minlength="6" required autocomplete="current-password" />
-            <button id="authSubmit" class="btn primary full" type="submit">Sign in</button>
-          </form>
-          <div class="auth-foot">
-            <a id="authWaLink" target="_blank" rel="noopener">Need help? WhatsApp Aakash Yadav</a>
-          </div>
-        </div>
+        <div id="ordersList" class="orders-grid"></div>
       </section>
 
-      <!-- 2. 3-STEP SETUP WIZARD (for newly created blank accounts) -->
-      <section id="setupView" class="glass card hidden">
-        <div class="wizard-steps">
-          <span class="step active" data-s="1">01 Shop Details</span>
-          <span class="step" data-s="2">02 Print Prices</span>
-          <span class="step" data-s="3">03 Shop Ready</span>
-        </div>
-        <div id="step1" class="stack">
-          <h2>Let's set up your print shop</h2>
-          <input id="setShopName" placeholder="Shop name (e.g. City Print & Stationery)" required />
-          <input id="setOwner" placeholder="Owner name" />
-          <input id="setPhone" placeholder="WhatsApp / mobile (optional)" />
-          <div class="grid-2">
-            <input id="setAddress" placeholder="Street or area" />
-            <input id="setCity" placeholder="City" />
-          </div>
-          <button id="toStep2" class="btn primary">Continue →</button>
-        </div>
-        <div id="step2" class="stack hidden">
-          <h2>Set your printing charges</h2>
-          <div class="grid-2">
-            <label>Black & White ₹/page <input id="setBw" type="number" step="0.5" value="2" /></label>
-            <label>Colour ₹/page <input id="setColor" type="number" step="0.5" value="10" /></label>
-          </div>
-          <div class="row">
-            <button id="backStep1" class="btn ghost">← Back</button>
-            <button id="finishSetup" class="btn primary">Create My Shop →</button>
-          </div>
-        </div>
-        <div id="step3" class="stack hidden center">
-          <h2>Your shop is ready!</h2>
-          <div id="setupQr"></div>
-          <p id="setupUrl" class="mono"></p>
-          <div class="row center">
-            <button id="copySetupUrl" class="btn ghost">Copy Shop Link</button>
-            <button id="goDashboard" class="btn primary">Go to Dashboard →</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. WORKSPACE TABS -->
-      <main id="workspace" class="hidden">
-        <!-- Dashboard -->
-        <section id="tab-dashboard" class="tab-panel">
-          <div class="hero-row glass">
-            <div>
-              <h2 id="shopGreeting">Welcome</h2>
-              <p class="muted">Live queue with automatic post-print file removal.</p>
-            </div>
-            <div class="row">
-              <button class="btn ghost" onclick="openCustomerPreview()">Open Customer QR Page</button>
-              <button class="btn primary" onclick="switchTab('qr')">Download Poster</button>
-            </div>
-          </div>
-          <div class="stats-grid">
-            <div class="stat glass"><small>New Orders</small><div id="stNew" class="num">0</div></div>
-            <div class="stat glass"><small>Ready for Pickup</small><div id="stReady" class="num">0</div></div>
-            <div class="stat dark"><small>Today's Earnings</small><div id="stToday" class="num">₹0.00</div></div>
-            <div class="stat dark"><small>Yesterday</small><div id="stYest" class="num">₹0.00</div></div>
-            <div class="stat dark"><small>This Month</small><div id="stMonth" class="num">₹0.00</div></div>
-            <div class="stat dark"><small>Pending Payments</small><div id="stPending" class="num">₹0.00</div></div>
-          </div>
-          <div id="dashQueue" class="stack"></div>
-        </section>
-
-        <!-- Print Orders -->
-        <section id="tab-orders" class="tab-panel hidden">
-          <div class="toolbar glass">
-            <div class="row">
-              <button class="chip active" data-filter="all">All</button>
-              <button class="chip" data-filter="new">New</button>
-              <button class="chip" data-filter="ready">Ready</button>
-              <button class="chip" data-filter="done">Completed</button>
-              <button class="chip" data-filter="cancelled">Cancelled</button>
-            </div>
-            <input id="orderSearch" placeholder="Search token or file..." />
-          </div>
-          <div id="ordersList" class="stack"></div>
-        </section>
-
-        <!-- Print Studio (PDF.js + Passport/ID Layouts + Cutting Lines) -->
-        <section id="tab-studio" class="tab-panel hidden">
-          <div class="studio-grid">
-            <div class="glass card">
-              <h3>Layouts & Input</h3>
-              <input id="studioFile" type="file" accept="application/pdf,image/*" multiple />
-              <div id="pdfPagePicker" class="hidden">
-                <label>PDF Pages (e.g. 1,2 or leave blank for all)
-                  <input id="pdfPagesInput" placeholder="1-3" />
-                </label>
-                <button id="renderPdfBtn" class="btn ghost full">Render PDF Pages</button>
-              </div>
-              <div class="grid-2">
-                <label>Layout
-                  <select id="studioLayout">
-                    <option value="passport-8">Passport 8 (35×45mm)</option>
-                    <option value="passport-12">Passport 12 (35×45mm)</option>
-                    <option value="id-8">ID Card 8 Copies</option>
-                    <option value="id-pair">Aadhaar / ID Front-Back</option>
-                    <option value="stamp">Stamp Photos (20×25mm)</option>
-                    <option value="doc-fit">Document / Photo (A4)</option>
-                  </select>
-                </label>
-                <label>Paper
-                  <select id="studioPaper">
-                    <option value="A4">A4 (210×297mm)</option>
-                    <option value="A3">A3 (297×420mm)</option>
-                  </select>
-                </label>
-              </div>
-              <label><input id="studioCutLines" type="checkbox" checked /> Print cutting lines</label>
-              <div class="row">
-                <button id="studioExportPng" class="btn ghost">Download PNG</button>
-                <button id="studioPrint" class="btn primary">Print Sheet</button>
-              </div>
-            </div>
-            <div class="glass card center">
-              <canvas id="studioCanvas" width="794" height="1123"></canvas>
-            </div>
-          </div>
-        </section>
-
-        <!-- Editing Tools (AI + Fast BG Remover & Auto Crop) -->
-        <section id="tab-tools" class="tab-panel hidden">
-          <div class="grid-2">
-            <div class="glass card">
-              <h3>Background Remover (AI + Fast Fallback)</h3>
-              <input id="bgInput" type="file" accept="image/*" />
-              <div class="grid-2">
-                <select id="bgMode">
-                  <option value="ai">AI Remove (Client-side)</option>
-                  <option value="color">Fast Color Key (Offline)</option>
-                </select>
-                <input id="bgFill" type="color" value="#ffffff" title="Replacement background" />
-              </div>
-              <button id="runBgRemove" class="btn primary">Remove Background</button>
-              <canvas id="bgCanvas" class="preview-canvas"></canvas>
-            </div>
-            <div class="glass card">
-              <h3>Auto Crop & Document Scan</h3>
-              <input id="scanInput" type="file" accept="image/*" />
-              <label>Contrast <input id="scanContrast" type="range" min="100" max="260" value="175" /></label>
-              <button id="runScan" class="btn primary">Clean Scan</button>
-              <canvas id="scanCanvas" class="preview-canvas"></canvas>
-            </div>
-          </div>
-        </section>
-
-        <!-- Shop QR Code (8 Poster Themes + Ink Saver) -->
-        <section id="tab-qr" class="tab-panel hidden">
-          <div class="grid-2">
-            <div class="glass card stack">
-              <h3>Poster Customization</h3>
-              <select id="posterTheme">
-                <option value="signature">Signature</option>
-                <option value="midnight">Midnight</option>
-                <option value="ticket">Counter Ticket</option>
-                <option value="digital">Digital Seva</option>
-                <option value="wall">Wall Poster</option>
-                <option value="studio">Studio</option>
-                <option value="phone">Phone to Print</option>
-                <option value="campus">Campus</option>
+      <!-- TAB 2: CUSTOMER QR -->
+      <section id="tab-qr" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Upload & Visual Preview</h2>
+            <label>Preset Type
+              <select id="presetType">
+                <option value="doc">Document / Scan</option>
+                <option value="id">ID Card (Front + Back Merge)</option>
+                <option value="passport">Passport Photo Sheet</option>
               </select>
-              <input id="posterLogo" type="file" accept="image/*" />
-              <input id="posterServices" placeholder="Services (e.g. PDF · Photo · Aadhaar)" />
-              <label><input id="posterInkSaver" type="checkbox" /> Ink saver (Black & White)</label>
-              <div class="row">
-                <button id="copyQrLink" class="btn ghost">Copy Link</button>
-                <button id="printPoster" class="btn primary">Print Poster</button>
-              </div>
+            </label>
+            <label>Filter Mode
+              <select id="filterMode">
+                <option value="original">Original</option>
+                <option value="scan">Saaf Scan</option>
+                <option value="bw">B&W Print</option>
+                <option value="color">Vivid Colour</option>
+              </select>
+            </label>
+            <label>Passport BG Color
+              <select id="bgColor">
+                <option value="#ffffff">White</option>
+                <option value="#2563eb">Blue</option>
+                <option value="#dc2626">Red</option>
+                <option value="#e2e8f0">Light Grey</option>
+              </select>
+            </label>
+            <div class="file-row">
+              <label>Primary / Front Image <input id="fileFront" type="file" accept="image/*,.pdf" /></label>
+              <label>Back Image (for ID) <input id="fileBack" type="file" accept="image/*" /></label>
             </div>
-            <div id="posterPreview" class="poster theme-signature">
-              <img id="posterLogoImg" class="hidden alt-logo" alt="" />
-              <h2 id="posterShopName"></h2>
-              <p id="posterServicesText"></p>
-              <div id="posterQrBox"></div>
-              <small id="posterUrlText" class="mono"></small>
+            <div class="file-row">
+              <label>Customer Name <input id="custName" type="text" placeholder="Walk-in Customer" /></label>
+              <label>Copies <input id="custCopies" type="number" min="1" value="1" /></label>
             </div>
+            <button id="submitOrderBtn" class="btn primary">Create Order & Token</button>
+            <div id="tokenBox" class="token-box hidden"></div>
           </div>
-        </section>
 
-        <!-- Shop Settings -->
-        <section id="tab-settings" class="tab-panel hidden">
-          <form id="settingsForm" class="glass card stack">
-            <h3>Shop Settings & Notifications</h3>
-            <div class="grid-2">
-              <input id="cfgName" placeholder="Shop name" required />
-              <input id="cfgPhone" placeholder="Phone / WhatsApp" />
-              <input id="cfgAddress" placeholder="Address" />
-              <input id="cfgCity" placeholder="City" />
-              <input id="cfgBw" type="number" step="0.5" placeholder="B&W rate" />
-              <input id="cfgColor" type="number" step="0.5" placeholder="Colour rate" />
-            </div>
-            <div class="row">
-              <label><input id="sndNew" type="checkbox" checked /> Sound: New order</label>
-              <label><input id="sndStart" type="checkbox" checked /> Sound: Printing started</label>
-              <label><input id="sndDone" type="checkbox" checked /> Sound: Print done</label>
-              <label><input id="cfgAutoFinish" type="checkbox" /> Auto-delete files after print</label>
-            </div>
-            <button class="btn primary" type="submit">Save Settings</button>
-          </form>
-        </section>
-
-        <!-- Guides & Top Shops -->
-        <section id="tab-guides" class="tab-panel hidden">
-          <div class="glass card"><h3>Guides</h3><p class="muted">1. Share QR link → 2. Customer uploads PDF/photo → 3. Print & complete to purge files.</p></div>
-        </section>
-        <section id="tab-top" class="tab-panel hidden">
-          <div class="glass card"><h3>Top Shops</h3><p class="muted">Opt-in shop leaderboard (no hardcoded personal accounts).</p></div>
-        </section>
-      </main>
-
-      <!-- 4. PUBLIC CUSTOMER ORDER VIEW (?s=<slug>) -->
-      <section id="customerView" class="glass card hidden">
-        <h2 id="custShopTitle">Print Shop</h2>
-        <p class="muted">Upload your file. Files are automatically deleted after printing.</p>
-        <form id="customerOrderForm" class="stack">
-          <input id="custFiles" type="file" accept="application/pdf,image/*" multiple required />
-          <div class="grid-2">
-            <select id="custMode"><option value="bw">Black & White</option><option value="color">Colour</option></select>
-            <input id="custCopies" type="number" min="1" value="1" />
+          <div class="card">
+            <h2>Live Picture Preview</h2>
+            <canvas id="qrPreviewCanvas" width="640" height="440"></canvas>
           </div>
-          <input id="custNote" placeholder="Note for shop (optional)" />
-          <button class="btn primary" type="submit">Send Print Order</button>
-        </form>
-        <div id="custStatus" class="status-box hidden"></div>
+        </div>
       </section>
 
-      <!-- Order Details Drawer -->
-      <aside id="orderDrawer" class="drawer hidden">
-        <div class="drawer-head">
-          <strong id="drawerTitle">Order</strong>
-          <button id="closeDrawer" class="btn ghost">×</button>
+      <!-- TAB 3: STUDIO -->
+      <section id="tab-studio" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Sheet Studio Controls</h2>
+            <label>Layout Grid
+              <select id="studioLayout">
+                <option value="passport14">Passport Photo x14</option>
+                <option value="idPair">Aadhaar / ID Sheet</option>
+                <option value="a4Poster">A4 Single Sheet</option>
+              </select>
+            </label>
+            <div class="btn-row">
+              <button id="rotateBtn" class="btn">Rotate 90°</button>
+              <button id="downloadSheetBtn" class="btn primary">Download PNG Sheet</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Studio Canvas</h2>
+            <canvas id="studioCanvas" width="640" height="460"></canvas>
+          </div>
         </div>
-        <div id="drawerBody" class="stack"></div>
-      </aside>
+      </section>
+
+      <!-- TAB 4: POSTER -->
+      <section id="tab-poster" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Shop QR Poster</h2>
+            <label>Shop Name <input id="posterShop" value="PrintDwar Hub" /></label>
+            <label>Theme
+              <select id="posterTheme">
+                <option value="signature">Signature Blue</option>
+                <option value="midnight">Midnight Dark</option>
+                <option value="ticket">Counter Amber</option>
+              </select>
+            </label>
+            <button id="downloadPosterBtn" class="btn primary">Download Poster PNG</button>
+          </div>
+          <div class="card">
+            <h2>Poster Preview</h2>
+            <canvas id="posterCanvas" width="520" height="620"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: BIODATA & RESUME -->
+      <section id="tab-docs" class="tab-panel">
+        <div class="two-col">
+          <div class="card">
+            <h2>Quick Biodata / Resume Card</h2>
+            <label>Template
+              <select id="docTemplate">
+                <option value="biodata">Marriage Biodata</option>
+                <option value="resume">Resume Header Card</option>
+              </select>
+            </label>
+            <label>Full Name <input id="docName" value="Rahul Sharma" /></label>
+            <label>Details <textarea id="docDetails" rows="4">DOB: 14 Aug 1999 | B.Tech | Jaipur, Rajasthan</textarea></label>
+            <button id="downloadDocBtn" class="btn primary">Download Card PNG</button>
+          </div>
+          <div class="card">
+            <h2>Document Preview</h2>
+            <canvas id="docCanvas" width="560" height="620"></canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- PRINT MODAL -->
+  <div id="printModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Print Order Preview</h3>
+      <canvas id="modalCanvas" width="540" height="360"></canvas>
+      <div class="btn-row">
+        <button id="completeOrderBtn" class="btn primary">Printed OK — Complete & Clean</button>
+        <button id="closeModalBtn" class="btn">Close</button>
+      </div>
     </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>

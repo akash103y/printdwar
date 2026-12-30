@@ -1,483 +1,312 @@
-import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.min.mjs";
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.7.76/build/pdf.worker.min.mjs";
+const cfg = window.PRINTDWAR_CONFIG || {};
+const sb = window.supabase?.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
-const cfg = window.PRINTDWAR_CONFIG;
-const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+const waBtn = document.getElementById("waSupportBtn");
+waBtn.href = `https://wa.me/${cfg.SUPPORT_WHATSAPP || "916377625255"}?text=${encodeURIComponent("Hi Aakash Yadav, need help with PrintDwar.")}`;
 
-const $ = (id) => document.getElementById(id);
 let currentUser = null;
-let currentShop = null;
+let activeOrder = null;
+let studioAngle = 0;
+let frontImg = null;
+let backImg = null;
 let ordersCache = [];
-let activeFilter = "all";
-let lastNewCount = 0;
-let voiceEnabled = true;
-let langHi = false;
 
-// Direct WhatsApp support link for Aakash Yadav (6377625255)
-const waUrl = `https://wa.me/${cfg.SUPPORT_WHATSAPP}?text=${encodeURIComponent(
-  "Namaste Aakash Yadav, mujhe PrintDwar portal mein sahayata chahiye."
-)}`;
-$("waSupportLink").href = waUrl;
-$("authWaLink").href = waUrl;
-
-function speakHi(text) {
-  if (!voiceEnabled || !("speechSynthesis" in window)) return;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "hi-IN";
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(u);
-}
-
-// ---------- Public Customer QR Mode (?s=slug) ----------
-const params = new URLSearchParams(location.search);
-const slugParam = params.get("s");
-
-async function initCustomerMode(slug) {
-  $("customerView").classList.remove("hidden");
-  const { data: shop } = await sb.from("shops").select("id,name,bw_rate,color_rate,payment_mode").eq("slug", slug).single();
-  if (!shop) {
-    $("custShopTitle").textContent = "Shop not found";
-    return;
-  }
-  $("custShopTitle").textContent = shop.name || "Print Shop";
-
-  $("customerOrderForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const files = Array.from($("custFiles").files || []);
-    if (!files.length) return;
-
-    const uploaded = [];
-    for (const f of files) {
-      const safeName = f.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const path = `${shop.id}/${Date.now()}_${crypto.randomUUID().slice(0, 6)}_${safeName}`;
-      const { error } = await sb.storage.from(cfg.STORAGE_BUCKET).upload(path, f, { upsert: false });
-      if (error) return alert(error.message);
-      uploaded.push({ name: f.name, path, size: f.size });
-    }
-
-    const copies = Math.max(1, Number($("custCopies").value) || 1);
-    const mode = $("custMode").value;
-    const rate = mode === "color" ? Number(shop.color_rate || 10) : Number(shop.bw_rate || 2);
-    const tokenNo = Math.floor(100 + Math.random() * 899);
-
-    const { error: insErr } = await sb.from("orders").insert({
-      shop_id: shop.id,
-      token_no: tokenNo,
-      mode,
-      copies,
-      amount: copies * rate,
-      note: $("custNote").value.trim(),
-      files: uploaded,
-      status: "new"
-    });
-    if (insErr) return alert(insErr.message);
-
-    $("custStatus").classList.remove("hidden");
-    $("custStatus").textContent = `Order sent! Token #${tokenNo}. Files will be auto-deleted after printing.`;
-    $("customerOrderForm").reset();
+// Tabs
+document.querySelectorAll("#navTabs button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#navTabs button").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    document.getElementById("pageTitle").textContent = btn.textContent;
+    renderAllCanvases();
   });
-}
-
-// ---------- Auth & Blank-Slate Shop Isolation ----------
-let isSignup = false;
-$("tabSignin").onclick = () => { isSignup = false; $("authName").classList.add("hidden"); $("authSubmit").textContent = "Sign in"; };
-$("tabSignup").onclick = () => { isSignup = true; $("authName").classList.remove("hidden"); $("authSubmit").textContent = "Create account"; };
-
-$("googleBtn").onclick = async () => {
-  await sb.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: location.origin + location.pathname }
-  });
-};
-
-$("authForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const email = $("authEmail").value.trim();
-  const password = $("authPassword").value;
-  const res = isSignup
-    ? await sb.auth.signUp({ email, password, options: { data: { full_name: $("authName").value.trim() } } })
-    : await sb.auth.signInWithPassword({ email, password });
-  if (res.error) return alert(res.error.message);
-  await bootAuthenticated();
 });
 
-$("logoutBtn").onclick = async () => {
-  await sb.auth.signOut();
-  location.reload();
-};
-
-async function bootAuthenticated() {
-  const { data } = await sb.auth.getUser();
-  currentUser = data?.user || null;
-  if (!currentUser) {
-    $("authView").classList.remove("hidden");
-    return;
-  }
-
-  $("authView").classList.add("hidden");
-  $("sidebar").classList.remove("hidden");
-  $("topbar").classList.remove("hidden");
-
-  const { data: shop } = await sb.from("shops").select("*").eq("id", currentUser.id).maybeSingle();
-  if (!shop || !shop.name) {
-    $("setupView").classList.remove("hidden");
-    $("setOwner").value = currentUser.user_metadata?.full_name || "";
-    return;
-  }
-
-  currentShop = shop;
-  hydrateShopUI();
-  $("workspace").classList.remove("hidden");
-  await refreshOrders(true);
-  setInterval(() => refreshOrders(false), 12000);
-}
-
-// Setup Wizard
-$("toStep2").onclick = () => { $("step1").classList.add("hidden"); $("step2").classList.remove("hidden"); };
-$("backStep1").onclick = () => { $("step2").classList.add("hidden"); $("step1").classList.remove("hidden"); };
-$("finishSetup").onclick = async () => {
-  const slug = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  const payload = {
-    id: currentUser.id,
-    slug,
-    name: $("setShopName").value.trim(),
-    owner_name: $("setOwner").value.trim(),
-    phone: $("setPhone").value.trim(),
-    address: $("setAddress").value.trim(),
-    city: $("setCity").value.trim(),
-    bw_rate: Number($("setBw").value) || 2,
-    color_rate: Number($("setColor").value) || 10
+function loadFileToImg(file, cb) {
+  if (!file) return cb(null);
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => cb(img);
+    img.src = reader.result;
   };
-  const { data, error } = await sb.from("shops").upsert(payload).select().single();
-  if (error) return alert(error.message);
-  currentShop = data;
-  $("step2").classList.add("hidden");
-  $("step3").classList.remove("hidden");
-  const url = `${location.origin}${location.pathname}?s=${data.slug}`;
-  $("setupUrl").textContent = url;
-  $("setupQr").innerHTML = "";
-  new QRCode($("setupQr"), { text: url, width: 180, height: 180 });
-};
-$("goDashboard").onclick = () => {
-  $("setupView").classList.add("hidden");
-  hydrateShopUI();
-  $("workspace").classList.remove("hidden");
-  refreshOrders(true);
-};
-
-function hydrateShopUI() {
-  $("shopGreeting").textContent = `Welcome, ${currentShop.name}`;
-  $("cfgName").value = currentShop.name || "";
-  $("cfgPhone").value = currentShop.phone || "";
-  $("cfgAddress").value = currentShop.address || "";
-  $("cfgCity").value = currentShop.city || "";
-  $("cfgBw").value = currentShop.bw_rate ?? 2;
-  $("cfgColor").value = currentShop.color_rate ?? 10;
-  $("cfgAutoFinish").checked = Boolean(currentShop.auto_finish_after_print);
-  renderPoster();
+  reader.readAsDataURL(file);
 }
 
-// Navigation
-window.switchTab = (tab) => {
-  document.querySelectorAll(".tab-panel").forEach((el) => el.classList.add("hidden"));
-  $(`tab-${tab}`).classList.remove("hidden");
-  document.querySelectorAll(".nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  $("topTitle").textContent = tab.toUpperCase();
-};
-document.querySelectorAll(".nav button").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
-
-$("voiceToggle").onclick = () => {
-  voiceEnabled = !voiceEnabled;
-  $("voiceToggle").textContent = `Voice: ${voiceEnabled ? "ON" : "OFF"}`;
-};
-$("langToggle").onclick = () => {
-  langHi = !langHi;
-  document.documentElement.lang = langHi ? "hi" : "en";
-};
-
-// Orders & Automatic File Deletion
-async function refreshOrders(first) {
-  const { data } = await sb
-    .from("orders")
-    .select("*")
-    .eq("shop_id", currentUser.id)
-    .order("created_at", { ascending: false });
-
-  ordersCache = data || [];
-  const newOrds = ordersCache.filter((o) => o.status === "new");
-  const readyOrds = ordersCache.filter((o) => o.status === "ready");
-  const validOrds = ordersCache.filter((o) => o.status !== "cancelled");
-
-  const today = new Date().toDateString();
-  const yest = new Date(Date.now() - 86400000).toDateString();
-  const now = new Date();
-
-  const sumBy = (fn) => validOrds.filter(fn).reduce((a, b) => a + (Number(b.amount) || 0), 0);
-  $("stNew").textContent = newOrds.length;
-  $("stReady").textContent = readyOrds.length;
-  $("stToday").textContent = `₹${sumBy((o) => new Date(o.created_at).toDateString() === today).toFixed(2)}`;
-  $("stYest").textContent = `₹${sumBy((o) => new Date(o.created_at).toDateString() === yest).toFixed(2)}`;
-  $("stMonth").textContent = `₹${sumBy((o) => {
-    const d = new Date(o.created_at);
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  }).toFixed(2)}`;
-  $("stPending").textContent = `₹${sumBy((o) => o.status !== "done").toFixed(2)}`;
-  $("navBadge").textContent = newOrds.length;
-
-  if (!first && newOrds.length > lastNewCount && $("sndNew").checked) {
-    speakHi("Naya order aaya hai");
-  }
-  lastNewCount = newOrds.length;
-  renderOrders();
+function applyFilterCtx(ctx, mode) {
+  if (mode === "bw") ctx.filter = "grayscale(100%) contrast(140%)";
+  else if (mode === "scan") ctx.filter = "contrast(135%) brightness(108%)";
+  else if (mode === "color") ctx.filter = "saturate(135%) contrast(110%)";
+  else ctx.filter = "none";
 }
 
-function renderOrders() {
-  const q = ($("orderSearch").value || "").toLowerCase();
-  const rows = ordersCache.filter((o) => {
-    const fOk = activeFilter === "all" || o.status === activeFilter;
-    const sOk = !q || String(o.token_no).includes(q) || (o.files || []).some((f) => f.name.toLowerCase().includes(q));
-    return fOk && sOk;
-  });
-
-  const html = rows.map((o) => `
-    <div class="glass order-card">
-      <div>
-        <b>Token #${o.token_no}</b> · <span class="badge">${o.status.toUpperCase()}</span><br/>
-        <small>${o.mode.toUpperCase()} · ${o.copies} copy · ₹${Number(o.amount || 0).toFixed(2)} · Files: ${(o.files || []).length}</small>
-      </div>
-      <div class="row">
-        <button class="btn ghost" onclick="openOrderDrawer('${o.id}')">Order details</button>
-        ${o.status === "new" ? `<button class="btn ghost" onclick="setOrderStatus('${o.id}','ready')">Mark ready</button>` : ""}
-        ${o.status !== "done" ? `<button class="btn primary" onclick="completeAndPurge('${o.id}')">Complete & Auto-Delete</button>` : ""}
-      </div>
-    </div>
-  `).join("") || `<div class="glass card muted">No orders in this filter.</div>`;
-
-  $("ordersList").innerHTML = html;
-  $("dashQueue").innerHTML = html;
-}
-
-document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => {
-  document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
-  c.classList.add("active");
-  activeFilter = c.dataset.filter;
-  renderOrders();
-}));
-$("orderSearch").addEventListener("input", renderOrders);
-
-window.setOrderStatus = async (id, status) => {
-  await sb.from("orders").update({ status }).eq("id", id).eq("shop_id", currentUser.id);
-  if (status === "ready" && $("sndStart").checked) speakHi("Print ho raha hai");
-  refreshOrders(true);
-};
-
-window.completeAndPurge = async (id) => {
-  const ord = ordersCache.find((x) => x.id === id);
-  if (!ord) return;
-  const paths = (ord.files || []).map((f) => f.path).filter(Boolean);
-  if (paths.length) {
-    await sb.storage.from(cfg.STORAGE_BUCKET).remove(paths);
-  }
-  await sb.from("orders").update({ status: "done", files: [] }).eq("id", id).eq("shop_id", currentUser.id);
-  if ($("sndDone").checked) speakHi("Print ho gaya hai");
-  refreshOrders(true);
-};
-
-window.openOrderDrawer = async (id) => {
-  const ord = ordersCache.find((x) => x.id === id);
-  if (!ord) return;
-  $("drawerTitle").textContent = `Token #${ord.token_no}`;
-  const links = [];
-  for (const f of ord.files || []) {
-    const { data } = await sb.storage.from(cfg.STORAGE_BUCKET).createSignedUrl(f.path, 120);
-    if (data?.signedUrl) {
-      links.push(`<a class="btn ghost" href="${data.signedUrl}" target="_blank" rel="noopener">Open ${f.name}</a>`);
-    }
-  }
-  $("drawerBody").innerHTML = `
-    <div>Status: <b>${ord.status}</b></div>
-    <div>Amount: <b>₹${Number(ord.amount || 0).toFixed(2)}</b></div>
-    <div>Note: ${ord.note || "-"}</div>
-    <div class="stack">${links.join("") || "<small>Files deleted (auto-purged).</small>"}</div>
-    ${ord.status !== "done" ? `<button class="btn primary" onclick="completeAndPurge('${ord.id}')">Complete & Auto-Delete Files</button>` : ""}
-  `;
-  $("orderDrawer").classList.remove("hidden");
-};
-$("closeDrawer").onclick = () => $("orderDrawer").classList.add("hidden");
-
-// ---------- PDF.js Rendering & Print Studio ----------
-const renderedImages = [];
-$("studioFile").addEventListener("change", async (e) => {
-  renderedImages.length = 0;
-  const files = Array.from(e.target.files || []);
-  let hasPdf = false;
-  for (const f of files) {
-    if (f.type === "application/pdf") {
-      hasPdf = true;
-      const buf = await f.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-      for (let p = 1; p <= pdf.numPages; p++) {
-        const page = await pdf.getPage(p);
-        const vp = page.getViewport({ scale: 2 });
-        const c = document.createElement("canvas");
-        c.width = vp.width;
-        c.height = vp.height;
-        await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
-        renderedImages.push(c);
-      }
-    } else {
-      const img = new Image();
-      img.src = URL.createObjectURL(f);
-      await new Promise((r) => (img.onload = r));
-      renderedImages.push(img);
-      URL.revokeObjectURL(img.src);
-    }
-  }
-  $("pdfPagePicker").classList.toggle("hidden", !hasPdf);
-  drawStudioSheet();
-});
-
-function drawStudioSheet() {
-  const canvas = $("studioCanvas");
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  if (!renderedImages.length) return;
-  const layout = $("studioLayout").value;
-  const cut = $("studioCutLines").checked;
-  const src = renderedImages[0];
-
-  const cols = layout === "passport-12" ? 4 : layout === "id-8" ? 2 : layout === "stamp" ? 5 : 2;
-  const rows = layout === "passport-12" ? 3 : layout === "id-8" ? 4 : layout === "stamp" ? 4 : 1;
-  const pad = 28;
-  const cellW = (canvas.width - pad * (cols + 1)) / cols;
-  const cellH = (canvas.height - pad * (rows + 1)) / rows;
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x = pad + c * (cellW + pad);
-      const y = pad + r * (cellH + pad);
-      ctx.drawImage(src, x, y, cellW, cellH);
-      if (cut) {
-        ctx.save();
-        ctx.setLineDash([6, 4]);
-        ctx.strokeStyle = "#64748b";
-        ctx.strokeRect(x, y, cellW, cellH);
-        ctx.restore();
-      }
-    }
-  }
-}
-["studioLayout", "studioPaper", "studioCutLines"].forEach((id) => $(id).addEventListener("change", drawStudioSheet));
-$("studioExportPng").onclick = () => {
-  const a = document.createElement("a");
-  a.download = "printdwar-sheet.png";
-  a.href = $("studioCanvas").toDataURL("image/png");
-  a.click();
-};
-$("studioPrint").onclick = () => window.print();
-
-// ---------- Editing Tools: AI BG Remover (with Fast Fallback) & Scan ----------
-$("runBgRemove").onclick = async () => {
-  const file = $("bgInput").files?.[0];
-  if (!file) return;
-  const mode = $("bgMode").value;
-  const fill = $("bgFill").value;
-  const outCanvas = $("bgCanvas");
-  const ctx = outCanvas.getContext("2d");
-
-  let resultBlob = file;
-  if (mode === "ai") {
-    try {
-      const { removeBackground } = await import("https://esm.sh/@imgly/background-removal@1.4.5");
-      resultBlob = await removeBackground(file);
-    } catch {
-      // Fallback to plain-color keying if model/CDN is unavailable
-    }
-  }
-
-  const img = new Image();
-  img.src = URL.createObjectURL(resultBlob);
-  await new Promise((r) => (img.onload = r));
-  outCanvas.width = img.width;
-  outCanvas.height = img.height;
-  ctx.fillStyle = fill;
-  ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
-  ctx.drawImage(img, 0, 0);
-  URL.revokeObjectURL(img.src);
-};
-
-$("runScan").onclick = async () => {
-  const file = $("scanInput").files?.[0];
-  if (!file) return;
-  const img = new Image();
-  img.src = URL.createObjectURL(file);
-  await new Promise((r) => (img.onload = r));
-  const c = $("scanCanvas");
+function drawQrPreview() {
+  const c = document.getElementById("qrPreviewCanvas");
   const ctx = c.getContext("2d");
-  c.width = img.width;
-  c.height = img.height;
-  ctx.filter = `grayscale(100%) contrast(${$("scanContrast").value}%) brightness(110%)`;
-  ctx.drawImage(img, 0, 0);
-  URL.revokeObjectURL(img.src);
-};
+  const preset = document.getElementById("presetType").value;
+  const mode = document.getElementById("filterMode").value;
+  const bg = document.getElementById("bgColor").value;
 
-// ---------- QR Poster (8 Themes + Ink Saver) ----------
-function renderPoster() {
-  if (!currentShop) return;
-  const theme = $("posterTheme").value;
-  const inkSaver = $("posterInkSaver").checked;
-  const url = `${location.origin}${location.pathname}?s=${currentShop.slug}`;
-  $("posterPreview").className = `poster theme-${theme} ${inkSaver ? "ink-saver" : ""}`;
-  $("posterShopName").textContent = currentShop.name;
-  $("posterServicesText").textContent = $("posterServices").value || "PDF · Photo · Aadhaar · Resume";
-  $("posterUrlText").textContent = url;
-  $("posterQrBox").innerHTML = "";
-  new QRCode($("posterQrBox"), { text: url, width: 180, height: 180 });
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  ctx.save();
+  applyFilterCtx(ctx, mode);
+
+  if (preset === "passport") {
+    const cols = 5, rows = 2, pad = 16;
+    const w = (c.width - pad * (cols + 1)) / cols;
+    const h = (c.height - pad * (rows + 1)) / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const x = pad + col * (w + pad);
+        const y = pad + r * (h + pad);
+        ctx.fillStyle = bg;
+        ctx.fillRect(x, y, w, h);
+        if (frontImg) ctx.drawImage(frontImg, x + 6, y + 6, w - 12, h - 12);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+  } else if (preset === "id") {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(36, 40, 265, 175);
+    ctx.fillRect(36, 235, 265, 175);
+    if (frontImg) ctx.drawImage(frontImg, 44, 48, 249, 159);
+    if (backImg) ctx.drawImage(backImg, 44, 243, 249, 159);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "600 16px sans-serif";
+    ctx.fillText("ID Front + Back Merged Preview", 330, 120);
+  } else {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(70, 24, 500, 392);
+    if (frontImg) ctx.drawImage(frontImg, 84, 38, 472, 364);
+  }
+  ctx.restore();
 }
-["posterTheme", "posterServices", "posterInkSaver"].forEach((id) => $(id).addEventListener("input", renderPoster));
-$("posterLogo").addEventListener("change", (e) => {
-  const f = e.target.files?.[0];
-  if (!f) return;
-  $("posterLogoImg").src = URL.createObjectURL(f);
-  $("posterLogoImg").classList.remove("hidden");
-});
-$("copyQrLink").onclick = () => navigator.clipboard.writeText($("posterUrlText").textContent);
-$("printPoster").onclick = () => window.print();
 
-// Settings Save
-$("settingsForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const { data, error } = await sb
-    .from("shops")
-    .update({
-      name: $("cfgName").value.trim(),
-      phone: $("cfgPhone").value.trim(),
-      address: $("cfgAddress").value.trim(),
-      city: $("cfgCity").value.trim(),
-      bw_rate: Number($("cfgBw").value) || 2,
-      color_rate: Number($("cfgColor").value) || 10,
-      auto_finish_after_print: $("cfgAutoFinish").checked
-    })
-    .eq("id", currentUser.id)
-    .select()
-    .single();
+function drawStudioCanvas() {
+  const c = document.getElementById("studioCanvas");
+  const ctx = c.getContext("2d");
+  const layout = document.getElementById("studioLayout").value;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  ctx.save();
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((studioAngle * Math.PI) / 180);
+  ctx.translate(-c.width / 2, -c.height / 2);
+
+  if (layout === "passport14") {
+    for (let i = 0; i < 14; i++) {
+      const col = i % 7, row = Math.floor(i / 7);
+      const x = 32 + col * 84, y = 70 + row * 155;
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(x, y, 72, 98);
+      if (frontImg) ctx.drawImage(frontImg, x + 4, y + 4, 64, 90);
+    }
+  } else {
+    ctx.strokeStyle = "#2563eb";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(40, 40, c.width - 80, c.height - 80);
+    if (frontImg) ctx.drawImage(frontImg, 60, 60, c.width - 120, c.height - 120);
+  }
+  ctx.restore();
+}
+
+function drawPosterCanvas() {
+  const c = document.getElementById("posterCanvas");
+  const ctx = c.getContext("2d");
+  const theme = document.getElementById("posterTheme").value;
+  const shop = document.getElementById("posterShop").value || "PrintDwar";
+
+  ctx.fillStyle = theme === "midnight" ? "#0f172a" : theme === "ticket" ? "#fef3c7" : "#eff6ff";
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  ctx.fillStyle = theme === "midnight" ? "#f8fafc" : "#0f172a";
+  ctx.font = "bold 36px sans-serif";
+  ctx.fillText(shop, 44, 86);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(110, 145, 300, 300);
+  ctx.fillStyle = "#0f172a";
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 12; x++) {
+      if ((x * 7 + y * 13 + shop.length) % 3 !== 0) {
+        ctx.fillRect(132 + x * 21, 167 + y * 21, 17, 17);
+      }
+    }
+  }
+  ctx.font = "600 22px sans-serif";
+  ctx.fillText("Scan QR to Upload & Print", 112, 505);
+}
+
+function drawDocCanvas() {
+  const c = document.getElementById("docCanvas");
+  const ctx = c.getContext("2d");
+  const type = document.getElementById("docTemplate").value;
+  const name = document.getElementById("docName").value;
+  const details = document.getElementById("docDetails").value;
+
+  ctx.fillStyle = "#fffdf7";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = "#b45309";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(24, 24, c.width - 48, c.height - 48);
+
+  ctx.fillStyle = "#78350f";
+  ctx.font = "bold 30px sans-serif";
+  ctx.fillText(type === "biodata" ? "MARRIAGE BIODATA" : "RESUME PROFILE", 60, 92);
+
+  ctx.fillStyle = "#1e293b";
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText(name, 60, 155);
+  ctx.font = "18px sans-serif";
+  details.split("|").forEach((line, idx) => ctx.fillText(line.trim(), 60, 210 + idx * 36));
+}
+
+function renderAllCanvases() {
+  drawQrPreview();
+  drawStudioCanvas();
+  drawPosterCanvas();
+  drawDocCanvas();
+}
+
+["presetType", "filterMode", "bgColor", "studioLayout", "posterTheme", "posterShop", "docTemplate", "docName", "docDetails"]
+  .forEach((id) => document.getElementById(id)?.addEventListener("input", renderAllCanvases));
+
+document.getElementById("fileFront").addEventListener("change", (e) => loadFileToImg(e.target.files[0], (img) => { frontImg = img; renderAllCanvases(); }));
+document.getElementById("fileBack").addEventListener("change", (e) => loadFileToImg(e.target.files[0], (img) => { backImg = img; renderAllCanvases(); }));
+document.getElementById("rotateBtn").addEventListener("click", () => { studioAngle = (studioAngle + 90) % 360; drawStudioCanvas(); });
+
+function downloadCanvas(id, filename) {
+  const link = document.createElement("a");
+  link.download = filename;
+  link.href = document.getElementById(id).toDataURL("image/png");
+  link.click();
+}
+document.getElementById("downloadSheetBtn").addEventListener("click", () => downloadCanvas("studioCanvas", "printdwar-sheet.png"));
+document.getElementById("downloadPosterBtn").addEventListener("click", () => downloadCanvas("posterCanvas", "printdwar-qr-poster.png"));
+document.getElementById("downloadDocBtn").addEventListener("click", () => downloadCanvas("docCanvas", "printdwar-document.png"));
+
+// Auth
+document.getElementById("loginBtn").addEventListener("click", async () => {
+  const { error } = await sb.auth.signInWithPassword({ email: emailInput.value, password: passInput.value });
+  if (error) alert(error.message);
+});
+document.getElementById("signupBtn").addEventListener("click", async () => {
+  const { error } = await sb.auth.signUp({ email: emailInput.value, password: passInput.value });
+  if (error) alert(error.message); else alert("Check email to confirm signup.");
+});
+document.getElementById("googleBtn").addEventListener("click", async () => {
+  const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.href } });
+  if (error) alert(error.message);
+});
+document.getElementById("logoutBtn").addEventListener("click", async () => { await sb.auth.signOut(); });
+
+async function ensureShop(user) {
+  const slug = "shop-" + user.id.slice(0, 8);
+  await sb.from("shops").upsert({
+    id: user.id,
+    slug,
+    name: user.email?.split("@")[0] || "PrintDwar Shop",
+    owner_name: cfg.SUPPORT_NAME || "Aakash Yadav",
+    phone: cfg.SUPPORT_WHATSAPP || "916377625255"
+  }, { onConflict: "id" });
+}
+
+async function loadOrders() {
+  if (!currentUser) return;
+  const { data, error } = await sb.from("orders").select("*").eq("shop_id", currentUser.id).order("created_at", { ascending: false });
+  if (error) return console.error(error);
+  ordersCache = data || [];
+  document.getElementById("statTotal").textContent = ordersCache.length;
+  document.getElementById("statNew").textContent = ordersCache.filter((o) => o.status !== "done").length;
+  document.getElementById("statDone").textContent = ordersCache.filter((o) => o.status === "done").length;
+  const rev = ordersCache.reduce((s, o) => s + Number(o.amount || 0), 0);
+  document.getElementById("statRevenue").textContent = "₹" + rev.toFixed(0);
+
+  const list = document.getElementById("ordersList");
+  list.innerHTML = ordersCache.length ? "" : "<div class='card'>No orders yet. Use Customer QR tab to create a test token.</div>";
+  ordersCache.forEach((o) => {
+    const el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML = `<strong>Token #${o.token_no}</strong><div>${o.customer_label}</div><div>Status: ${o.status} | Copies: ${o.copies}</div><br/><button class="btn primary">Print & Complete</button>`;
+    el.querySelector("button").addEventListener("click", () => openPrintModal(o));
+    list.appendChild(el);
+  });
+}
+
+document.getElementById("submitOrderBtn").addEventListener("click", async () => {
+  if (!currentUser) return alert("Pehle Sign In karein.");
+  const tokenNo = Math.floor(100 + Math.random() * 899);
+  const copies = Number(document.getElementById("custCopies").value || 1);
+  const label = document.getElementById("custName").value || "Customer";
+  const files = [];
+
+  for (const [tag, inputId] of [["front", "fileFront"], ["back", "fileBack"]]) {
+    const f = document.getElementById(inputId).files[0];
+    if (f) {
+      const path = `${currentUser.id}/${tokenNo}-${tag}-${Date.now()}-${f.name}`;
+      const { error } = await sb.storage.from(cfg.STORAGE_BUCKET || "prints").upload(path, f);
+      if (!error) files.push({ path, tag });
+    }
+  }
+
+  const { error } = await sb.from("orders").insert({
+    shop_id: currentUser.id,
+    token_no: tokenNo,
+    customer_label: label,
+    copies,
+    amount: copies * 2,
+    files
+  });
   if (error) return alert(error.message);
-  currentShop = data;
-  hydrateShopUI();
-  alert("Saved.");
+
+  const box = document.getElementById("tokenBox");
+  box.classList.remove("hidden");
+  box.innerHTML = `<strong>Token #${tokenNo} Created!</strong> Uploaded files: ${files.length}`;
+  loadOrders();
 });
 
-window.openCustomerPreview = () => {
-  if (!currentShop) return;
-  window.open(`${location.origin}${location.pathname}?s=${currentShop.slug}`, "_blank", "noopener");
-};
-
-// Boot
-if (slugParam) {
-  initCustomerMode(slugParam);
-} else {
-  bootAuthenticated();
+function openPrintModal(order) {
+  activeOrder = order;
+  const mc = document.getElementById("modalCanvas");
+  const ctx = mc.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, mc.width, mc.height);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 26px sans-serif";
+  ctx.fillText(`Token #${order.token_no} — ${order.customer_label}`, 28, 60);
+  ctx.font = "18px sans-serif";
+  ctx.fillText(`Files attached: ${(order.files || []).length} | Copies: ${order.copies}`, 28, 105);
+  if (frontImg) ctx.drawImage(frontImg, 28, 130, 240, 180);
+  document.getElementById("printModal").classList.remove("hidden");
 }
+
+document.getElementById("closeModalBtn").addEventListener("click", () => {
+  document.getElementById("printModal").classList.add("hidden");
+});
+
+document.getElementById("completeOrderBtn").addEventListener("click", async () => {
+  if (!activeOrder) return;
+  const paths = (activeOrder.files || []).map((f) => f.path).filter(Boolean);
+  if (paths.length) await sb.storage.from(cfg.STORAGE_BUCKET || "prints").remove(paths);
+  await sb.from("orders").update({ status: "done", files: [] }).eq("id", activeOrder.id);
+  document.getElementById("printModal").classList.add("hidden");
+  loadOrders();
+});
+
+sb.auth.onAuthStateChange(async (_evt, session) => {
+  currentUser = session?.user || null;
+  document.getElementById("authStatus").textContent = currentUser ? `Signed in: ${currentUser.email}` : "Not signed in (Sign in to manage orders)";
+  document.getElementById("logoutBtn").classList.toggle("hidden", !currentUser);
+  if (currentUser) {
+    await ensureShop(currentUser);
+    await loadOrders();
+  }
+});
+
+renderAllCanvases();
