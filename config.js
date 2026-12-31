@@ -8,7 +8,7 @@
 const APP_CONFIG = {
   brandName: "ScanSePrint",
   tagline: "100% Free QR Printing for Local Shops & Cyber Cafes",
-  version: "8.0.0-Free-Pro",
+  version: "9.0.0-CloudSync-Pro",
   supportWhatsApp: "916377625255",
   supportPhoneDisplay: "6377625255",
   // Optional private Firebase Realtime Database URL (built-in Live Relay works without it!)
@@ -127,7 +127,7 @@ const LiveRelay = {
     try {
       const topic = this._ntfyTopic(this.shopId);
       // Simple GET with query cache-buster (NO custom headers / NO cache:"no-store" -> zero CORS preflight!)
-      const res = await fetch(`${this.ntfyBase}/${topic}/json?poll=1&since=12h&_t=${Date.now()}`);
+      const res = await fetch(`${this.ntfyBase}/${topic}/json?poll=1&since=all&_t=${Date.now()}`);
       if (!res.ok) return;
       if (!this.ntfyReady) {
         this.ntfyReady = true;
@@ -367,6 +367,174 @@ const LiveRelay = {
   }
 };
 
+/* ==========================================================================
+   CROSS-BROWSER CLOUD ACCOUNT & SHOP PROFILE SYNC (v9.0)
+   Syncs hashed credentials + shop settings across PC, Chrome & JioBrowser
+   via ntfy.sh HTTPS + EMQX Retained MQTT + optional Firebase RTDB.
+   ========================================================================== */
+async function hashPassword(email, password) {
+  const input = `${(email || "").trim().toLowerCase()}:${password || ""}:printdwar_v9_salt`;
+  try {
+    if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch { /* fallback below */ }
+  // Deterministic non-crypto fallback (only if non-HTTPS local file)
+  let h1 = 0x811c9dc5, h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c; h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (c + i * 13); h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return "fb_" + h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+}
+
+const CloudProfile = {
+  _acctTopic(shopId) {
+    const clean = String(shopId || "default").replace(/[^a-zA-Z0-9_-]/g, "");
+    return `printdwar_v9_acct_${clean}`;
+  },
+
+  _compactShop(shop) {
+    const s = { ...DEFAULT_EMPTY_SHOP, ...(shop || {}) };
+    // Keep payload compact (<2.5 KB) by omitting large base64 logo from relay
+    if (s.logoDataUrl && s.logoDataUrl.length > 1200) s.logoDataUrl = "";
+    return s;
+  },
+
+  async push(shopId, accountRec, shopData) {
+    if (!shopId || !accountRec) return false;
+    const record = {
+      kind: "profile",
+      shopId,
+      email: (accountRec.email || "").trim().toLowerCase(),
+      name: accountRec.name || shopData?.name || "",
+      phone: accountRec.phone || shopData?.phone || "",
+      passwordHash: accountRec.passwordHash || "",
+      shop: this._compactShop(shopData),
+      updatedAt: Date.now()
+    };
+    const jsonStr = JSON.stringify(record);
+
+    // 1. HTTPS Port-443 ntfy.sh (zero CORS preflight)
+    const p1 = fetch(`${LiveRelay.ntfyBase}/${this._acctTopic(shopId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: "SSP_ACCT|" + jsonStr
+    }).catch(() => {});
+
+    // 2. EMQX Retained MQTT Message (stays on broker for any new browser/PC!)
+    const p2 = (async () => {
+      try {
+        const mqttTopic = `printdwar/v9/profile/${shopId}`;
+        if (LiveRelay.client && LiveRelay.connected) {
+          LiveRelay.client.publish(mqttTopic, jsonStr, { qos: 1, retain: true });
+        } else if (typeof mqtt !== "undefined") {
+          await new Promise((resolve) => {
+            let done = false;
+            const finish = () => { if (!done) { done = true; resolve(); } };
+            const t = setTimeout(finish, 3200);
+            const c = mqtt.connect(LiveRelay.brokerUrl, {
+              clientId: "ssp9_pub_" + Math.random().toString(36).slice(2, 9),
+              clean: true,
+              connectTimeout: 3000,
+              reconnectPeriod: 0
+            });
+            c.on("connect", () => {
+              c.publish(mqttTopic, jsonStr, { qos: 1, retain: true }, () => {
+                clearTimeout(t);
+                try { c.end(true); } catch {}
+                finish();
+              });
+            });
+            c.on("error", () => { clearTimeout(t); try { c.end(true); } catch {}; finish(); });
+          });
+        }
+      } catch { /* ignore */ }
+    })();
+
+    // 3. Optional Firebase RTDB (permanent lifetime storage)
+    const dbUrl = Store.getCloudDbUrl(shopId);
+    const p3 = dbUrl
+      ? fetch(`${dbUrl}/shops/${encodeURIComponent(shopId)}/profile.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: jsonStr
+        }).catch(() => {})
+      : Promise.resolve();
+
+    await Promise.all([p1, p2, p3]);
+    return true;
+  },
+
+  async fetch(shopId) {
+    if (!shopId) return null;
+    const candidates = [];
+
+    // 1. Optional Firebase RTDB
+    const dbUrl = Store.getCloudDbUrl(shopId);
+    const pFb = dbUrl
+      ? fetch(`${dbUrl}/shops/${encodeURIComponent(shopId)}/profile.json`)
+          .then(r => r.ok ? r.json() : null)
+          .then(d => { if (d && d.kind === "profile") candidates.push(d); })
+          .catch(() => {})
+      : Promise.resolve();
+
+    // 2. HTTPS ntfy.sh (since=all)
+    const pNtfy = fetch(`${LiveRelay.ntfyBase}/${this._acctTopic(shopId)}/json?poll=1&since=all&_t=${Date.now()}`)
+      .then(r => r.ok ? r.text() : "")
+      .then(txt => {
+        if (!txt.trim()) return;
+        for (const line of txt.trim().split("\n")) {
+          try {
+            const msg = JSON.parse(line);
+            if (msg && typeof msg.message === "string" && msg.message.startsWith("SSP_ACCT|")) {
+              const rec = JSON.parse(msg.message.slice(9));
+              if (rec && rec.kind === "profile") candidates.push(rec);
+            }
+          } catch { /* ignore */ }
+        }
+      })
+      .catch(() => {});
+
+    // 3. EMQX Retained MQTT (fast 2.4s read)
+    const pMqtt = (async () => {
+      if (typeof mqtt === "undefined") return;
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        const timer = setTimeout(() => { try { c.end(true); } catch {}; finish(); }, 2400);
+        const mqttTopic = `printdwar/v9/profile/${shopId}`;
+        const c = mqtt.connect(LiveRelay.brokerUrl, {
+          clientId: "ssp9_get_" + Math.random().toString(36).slice(2, 9),
+          clean: true,
+          connectTimeout: 2200,
+          reconnectPeriod: 0
+        });
+        c.on("connect", () => {
+          c.subscribe(mqttTopic, { qos: 1 });
+        });
+        c.on("message", (t, buf) => {
+          try {
+            const rec = JSON.parse(buf.toString());
+            if (rec && rec.kind === "profile") candidates.push(rec);
+          } catch { /* ignore */ }
+          clearTimeout(timer);
+          try { c.end(true); } catch {}
+          finish();
+        });
+        c.on("error", () => { clearTimeout(timer); try { c.end(true); } catch {}; finish(); });
+      });
+    })();
+
+    await Promise.all([pFb, pNtfy, pMqtt]);
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return candidates[0];
+  }
+};
+
 /* ---------- Auth + Multi-Shop + Real-Time Store ---------- */
 function deriveShopIdFromEmail(email) {
   const clean = (email || "").trim().toLowerCase();
@@ -471,6 +639,143 @@ const Store = {
     localStorage.removeItem(STORAGE_KEYS.SESSION);
   },
 
+  async registerAccountAsync({ name, email, phone, password }) {
+    const cleanEmail = (email || "").trim().toLowerCase();
+    const shopId = deriveShopIdFromEmail(cleanEmail);
+    const accounts = this.getAccounts();
+
+    if (accounts.some(a => a.email === cleanEmail)) {
+      return { ok: false, error: "Is email se account pehle se bana hua hai. 'Sign in' karein." };
+    }
+
+    // Check cloud so the same email is NEVER registered twice on a new PC or browser!
+    const remote = await CloudProfile.fetch(shopId);
+    if (remote && remote.email === cleanEmail && remote.passwordHash) {
+      return { ok: false, error: "Is email se account pehle se registered hai. 'Sign in' tab par jaakar login karein." };
+    }
+
+    const passwordHash = await hashPassword(cleanEmail, password);
+    const acc = {
+      shopId,
+      name: (name || "").trim(),
+      email: cleanEmail,
+      phone: (phone || "").trim(),
+      passwordHash,
+      createdAt: Date.now()
+    };
+    accounts.push(acc);
+    this.saveAccounts(accounts);
+
+    const freshShop = {
+      ...DEFAULT_EMPTY_SHOP,
+      id: shopId,
+      name: acc.name,
+      owner: acc.name,
+      email: acc.email,
+      phone: acc.phone
+    };
+    localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + shopId, JSON.stringify(freshShop));
+    localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + shopId, JSON.stringify([]));
+    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ shopId, email: cleanEmail, name: acc.name, loggedInAt: Date.now() }));
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, shopId);
+
+    // Push immediately to cloud so PC & other browsers can sign in with the same email/password!
+    await CloudProfile.push(shopId, acc, freshShop);
+    return { ok: true, account: acc };
+  },
+
+  async loginAccountAsync({ email, password }) {
+    const cleanEmail = (email || "").trim().toLowerCase();
+    const shopId = deriveShopIdFromEmail(cleanEmail);
+    const pwHash = await hashPassword(cleanEmail, password);
+    const accounts = this.getAccounts();
+    const localFound = accounts.find(a => a.email === cleanEmail);
+
+    // Always check cloud so PC / JioBrowser / Chrome share the exact same account & shop profile
+    const remote = await CloudProfile.fetch(shopId);
+
+    if (remote && remote.email === cleanEmail && remote.passwordHash) {
+      if (remote.passwordHash !== pwHash) {
+        return { ok: false, error: "Galat password. Dobara check karein." };
+      }
+      // Restore account & shop profile onto this browser!
+      const restoredAcc = {
+        shopId,
+        name: remote.name || remote.shop?.name || cleanEmail.split("@")[0],
+        email: cleanEmail,
+        phone: remote.phone || remote.shop?.phone || "",
+        passwordHash: remote.passwordHash,
+        createdAt: localFound?.createdAt || remote.updatedAt || Date.now()
+      };
+      const idx = accounts.findIndex(a => a.email === cleanEmail);
+      if (idx !== -1) accounts[idx] = restoredAcc;
+      else accounts.push(restoredAcc);
+      this.saveAccounts(accounts);
+
+      const existingShop = this.getShop(shopId);
+      const mergedShop = { ...DEFAULT_EMPTY_SHOP, ...existingShop, ...(remote.shop || {}), id: shopId, email: cleanEmail };
+      localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + shopId, JSON.stringify(mergedShop));
+      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ shopId, email: cleanEmail, name: mergedShop.name || restoredAcc.name, loggedInAt: Date.now() }));
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, shopId);
+      return { ok: true, account: restoredAcc, fromCloud: true };
+    }
+
+    // Fallback to local account (and automatically backfill it to cloud for other browsers!)
+    if (!localFound) {
+      return { ok: false, error: "Ye email registered nahi hai. Pehle 'Create account' karein." };
+    }
+    const localMatches = (localFound.passwordHash && localFound.passwordHash === pwHash)
+      || (localFound.password && localFound.password === password);
+    if (!localMatches) {
+      return { ok: false, error: "Galat password. Dobara check karein." };
+    }
+
+    localFound.shopId = shopId;
+    localFound.passwordHash = pwHash;
+    delete localFound.password;
+    this.saveAccounts(accounts);
+
+    const shopData = this.getShop(shopId);
+    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ shopId, email: cleanEmail, name: shopData.name || localFound.name, loggedInAt: Date.now() }));
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, shopId);
+
+    // Backfill existing local account + shop settings to cloud!
+    CloudProfile.push(shopId, localFound, shopData).catch(() => {});
+    return { ok: true, account: localFound, fromCloud: false };
+  },
+
+  async syncCurrentAccountToCloud() {
+    const sess = this.getSession();
+    if (!sess || !sess.shopId || !sess.email) return;
+    const accounts = this.getAccounts();
+    const acc = accounts.find(a => a.email === sess.email.toLowerCase());
+    if (!acc) return;
+    // Upgrade legacy plaintext password to SHA-256 hash before pushing
+    if (!acc.passwordHash && acc.password) {
+      acc.passwordHash = await hashPassword(acc.email, acc.password);
+      delete acc.password;
+      this.saveAccounts(accounts);
+    }
+    if (!acc.passwordHash) return;
+    const shopData = this.getShop(sess.shopId);
+    await CloudProfile.push(sess.shopId, acc, shopData);
+  },
+
+  async pullCloudProfileIfNewer() {
+    const sess = this.getSession();
+    if (!sess || !sess.shopId) return false;
+    const remote = await CloudProfile.fetch(sess.shopId);
+    if (!remote || !remote.shop) return false;
+    const local = this.getShop(sess.shopId);
+    if ((remote.updatedAt || 0) > (local._cloudUpdatedAt || 0)) {
+      const merged = { ...DEFAULT_EMPTY_SHOP, ...local, ...remote.shop, id: sess.shopId, _cloudUpdatedAt: remote.updatedAt };
+      localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + sess.shopId, JSON.stringify(merged));
+      this.broadcast("SHOP_UPDATED", merged);
+      return true;
+    }
+    return false;
+  },
+
   getActiveShopId() {
     const urlShopId = new URLSearchParams(location.search).get("shopId");
     if (urlShopId) return urlShopId;
@@ -491,9 +796,14 @@ const Store = {
 
   saveShop(shopData, shopId = null) {
     const id = shopId || this.getActiveShopId();
-    const updated = { ...this.getShop(id), ...shopData, id };
+    const updated = { ...this.getShop(id), ...shopData, id, _cloudUpdatedAt: Date.now() };
     localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + id, JSON.stringify(updated));
     this.broadcast("SHOP_UPDATED", updated);
+    // Sync updated shop settings to cloud so PC, Chrome & JioBrowser stay identical!
+    const sess = this.getSession();
+    if (sess && sess.shopId === id) {
+      this.syncCurrentAccountToCloud().catch(() => {});
+    }
     return updated;
   },
 

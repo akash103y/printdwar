@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign in to your shop — ScanSePrint</title>
+  <title>Sign in to your shop — PrintDwar</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 </head>
 <body>
   <div class="top-announce">
@@ -14,7 +15,7 @@
     <div class="container landing-nav-inner">
       <a href="index.html" class="brand-logo">
         <span class="brand-icon">🖨️</span>
-        <span>ScanSePrint</span>
+        <span>PrintDwar</span>
       </a>
       <div class="flex items-center gap-2">
         <a href="index.html" class="btn btn-ghost btn-sm">← Back to Home</a>
@@ -130,25 +131,45 @@
       box.classList.remove("hidden");
     }
 
-    function handleAuthSubmit(e) {
+    async function handleAuthSubmit(e) {
       e.preventDefault();
       document.getElementById("authErrorBox").classList.add("hidden");
       const email = document.getElementById("authEmail").value.trim();
       const password = document.getElementById("authPassword").value;
       const name = document.getElementById("authName").value.trim();
       const phone = document.getElementById("authPhone").value.trim();
+      const btn = document.getElementById("authSubmitBtn");
 
-      if (currentMode === "signup") {
-        if (!name) return showAuthError("Kripya apni dukaan ya apna naam likhein.");
-        const res = Store.registerAccount({ name, email, phone, password });
-        if (!res.ok) return showAuthError(res.error);
-        showToast("Account ban gaya! Shop panel khul raha hai...", "success");
-        setTimeout(() => { location.href = "shop.html"; }, 400);
-      } else {
-        const res = Store.loginAccount({ email, password });
-        if (!res.ok) return showAuthError(res.error);
-        showToast("Login successful!", "success");
-        setTimeout(() => { location.href = "shop.html"; }, 350);
+      const origLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = currentMode === "signup" ? "Cloud account ban raha hai..." : "Account verify ho raha hai...";
+
+      try {
+        if (currentMode === "signup") {
+          if (!name) {
+            btn.disabled = false; btn.textContent = origLabel;
+            return showAuthError("Kripya apni dukaan ya apna naam likhein.");
+          }
+          const res = await Store.registerAccountAsync({ name, email, phone, password });
+          if (!res.ok) {
+            btn.disabled = false; btn.textContent = origLabel;
+            return showAuthError(res.error);
+          }
+          showToast("Cloud account ban gaya! Ab PC aur sabhi browsers par login kar sakte hain.", "success");
+          setTimeout(() => { location.href = "shop.html"; }, 450);
+        } else {
+          const res = await Store.loginAccountAsync({ email, password });
+          if (!res.ok) {
+            btn.disabled = false; btn.textContent = origLabel;
+            return showAuthError(res.error);
+          }
+          showToast(res.fromCloud ? "Cloud se shop data sync ho gaya!" : "Login successful!", "success");
+          setTimeout(() => { location.href = "shop.html"; }, 350);
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = origLabel;
+        showAuthError("Network issue aa gaya. Dobara try karein.");
       }
     }
   </script>

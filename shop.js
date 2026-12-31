@@ -127,7 +127,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 2.5-second polling for Local & Optional Firebase Cloud Sync
+  // Sync existing local account/profile to cloud & pull latest updates from other devices
+  Store.pullCloudProfileIfNewer().then((updated) => {
+    if (updated) {
+      updateHeaderShopInfo();
+      if (currentView === "settings" || currentView === "dashboard" || currentView === "qr") renderCurrentView();
+    } else {
+      Store.syncCurrentAccountToCloud().catch(() => {});
+    }
+  }).catch(() => {});
+
+    // 2.5-second polling for Local & Optional Firebase Cloud Sync
   pollTimer = setInterval(() => checkIncomingOrders(true), 2500);
   checkIncomingOrders(true);
 
