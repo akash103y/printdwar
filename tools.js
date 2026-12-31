@@ -522,20 +522,22 @@ const EditingTools = {
   },
 
   loadBgImage(dataUrl) {
+    showToast("✨ AI se background remove ho raha hai...");
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       this.bg.origImg = img;
       this.bg.doneStep = false;
-      this.bg.cutoutCanvas = ImageUtils.removeBackgroundSmart(img, { mode: this.bg.mode, tolerance: this.bg.tolerance, feather: this.bg.feather });
+      this.bg.cutoutCanvas = await ImageUtils.removeBackgroundAI(img, { mode: this.bg.mode, tolerance: this.bg.tolerance, feather: this.bg.feather });
       this.renderBgRemover(document.getElementById("mainContent"));
-      showToast("Background removed!", "success");
+      showToast("✓ Background removed!", "success");
     };
     img.src = dataUrl;
   },
 
-  reprocessBg() {
+  async reprocessBg() {
     if (!this.bg.origImg) return;
-    this.bg.cutoutCanvas = ImageUtils.removeBackgroundSmart(this.bg.origImg, { mode: this.bg.mode, tolerance: this.bg.tolerance, feather: this.bg.feather });
+    showToast("✨ Updating cutout...");
+    this.bg.cutoutCanvas = await ImageUtils.removeBackgroundAI(this.bg.origImg, { mode: this.bg.mode, tolerance: this.bg.tolerance, feather: this.bg.feather });
     this.drawBgComposite();
   },
 
@@ -587,9 +589,11 @@ const EditingTools = {
       cutCtx.restore();
       this.drawBgComposite();
     };
-    c.onmousedown = (e) => { painting = true; paint(e); };
-    c.onmousemove = (e) => { if (painting) paint(e); };
-    window.addEventListener("mouseup", () => { painting = false; });
+    c.style.touchAction = this.bg.brushMode === "none" ? "auto" : "none";
+    c.onpointerdown = (e) => { if (this.bg.brushMode === "none") return; painting = true; c.setPointerCapture(e.pointerId); paint(e); };
+    c.onpointermove = (e) => { if (painting) paint(e); };
+    c.onpointerup = () => { painting = false; };
+    c.onpointercancel = () => { painting = false; };
   },
 
   openBgColorPickerModal() {

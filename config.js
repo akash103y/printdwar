@@ -87,9 +87,11 @@ const LiveRelay = {
   shopId: "",
   role: "shop",
   onOrderCb: null,
+  onPreviewCb: null,
   onStatusCb: null,
   onConnChangeCb: null,
   pendingPublishes: [],
+  chunkBuffers: {},
 
   connect(shopId, role = "shop", callbacks = {}) {
     if (!shopId || typeof mqtt === "undefined") {
@@ -99,9 +101,9 @@ const LiveRelay = {
     this.shopId = shopId;
     this.role = role;
     this.onOrderCb = callbacks.onOrder || null;
+    this.onPreviewCb = callbacks.onPreview || null;
     this.onStatusCb = callbacks.onStatus || null;
     this.onConnChangeCb = callbacks.onConnChange || null;
-
     this._tryBroker(0);
   },
 
@@ -140,15 +142,15 @@ const LiveRelay = {
         this.connected = true;
         this._notifyConn("online");
 
-        const base = `printdwar/v4/${this.shopId}`;
+        const base = `printdwar/v5/${this.shopId}`;
         if (this.role === "shop") {
-          client.subscribe(`${base}/orders/+`, { qos: 1 });
+          client.subscribe(`${base}/meta/+`, { qos: 1 });
+          client.subscribe(`${base}/chunk/+/+`, { qos: 1 });
           client.subscribe(`${base}/status/+`, { qos: 1 });
         } else {
           client.subscribe(`${base}/status/+`, { qos: 1 });
         }
 
-        // Flush any queued outgoing publishes
         while (this.pendingPublishes.length > 0) {
           const item = this.pendingPublishes.shift();
           client.publish(item.topic, item.payload, { qos: 1, retain: item.retain });
@@ -160,8 +162,29 @@ const LiveRelay = {
           const raw = messageBuf.toString();
           if (!raw) return;
           const data = JSON.parse(raw);
-          if (topic.includes("/orders/") && this.onOrderCb) {
+          if (topic.includes("/meta/") && this.onOrderCb) {
             this.onOrderCb(data);
+            // If chunks already finished arriving before meta, attach immediately
+            const buf = this.chunkBuffers[data.id];
+            if (buf && buf.done && buf.dataUrl && this.onPreviewCb) {
+              this.onPreviewCb(data.id, buf.dataUrl);
+            }
+          } else if (topic.includes("/chunk/")) {
+            const { id, idx: cIdx, total, data: part } = data;
+            if (!id || total <= 0) return;
+            if (!this.chunkBuffers[id]) {
+              this.chunkBuffers[id] = { total, parts: new Array(total), received: 0, done: false, dataUrl: "" };
+            }
+            const buf = this.chunkBuffers[id];
+            if (buf.parts[cIdx] === undefined) {
+              buf.parts[cIdx] = part;
+              buf.received++;
+            }
+            if (buf.received === buf.total && !buf.done) {
+              buf.done = true;
+              buf.dataUrl = buf.parts.join("");
+              if (this.onPreviewCb) this.onPreviewCb(id, buf.dataUrl);
+            }
           } else if (topic.includes("/status/") && this.onStatusCb) {
             this.onStatusCb(data);
           }
@@ -186,38 +209,79 @@ const LiveRelay = {
     }
   },
 
-  publishOrder(shopId, order) {
+  // Compress preview cleanly for fast chunked delivery (<110KB crisp JPEG)
+  _compressPreview(dataUrl) {
     return new Promise((resolve) => {
-      if (!shopId || !order) { resolve(false); return; }
-      const topic = `printdwar/v4/${shopId}/orders/${order.id}`;
-      const payload = JSON.stringify(order);
-      if (this.client && this.connected) {
-        this.client.publish(topic, payload, { qos: 1, retain: true }, (err) => resolve(!err));
-      } else {
-        this.pendingPublishes.push({ topic, payload, retain: true });
-        if (!this.client) this.connect(shopId, "customer");
-        // Wait up to 3.5s for connection & flush
-        let waited = 0;
-        const iv = setInterval(() => {
-          waited += 250;
-          if (this.connected || waited >= 3500) {
-            clearInterval(iv);
-            resolve(this.connected);
-          }
-        }, 250);
-      }
+      if (!dataUrl || dataUrl.length < 95000) { resolve(dataUrl || ""); return; }
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 1100;
+        const sc = Math.min(maxSide / img.naturalWidth, maxSide / img.naturalHeight, 1);
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * sc);
+        c.height = Math.round(img.naturalHeight * sc);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.80));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
     });
+  },
+
+  _publishRaw(topic, payload, retain = true) {
+    if (this.client && this.connected) {
+      this.client.publish(topic, payload, { qos: 1, retain });
+      return true;
+    }
+    this.pendingPublishes.push({ topic, payload, retain });
+    return false;
+  },
+
+  async publishOrder(shopId, order) {
+    if (!shopId || !order) return false;
+    if (!this.client) this.connect(shopId, "customer");
+
+    // Wait up to 3.5s if still connecting
+    if (!this.connected) {
+      await new Promise((res) => {
+        let w = 0;
+        const iv = setInterval(() => {
+          w += 200;
+          if (this.connected || w >= 3500) { clearInterval(iv); res(); }
+        }, 200);
+      });
+    }
+
+    const base = `printdwar/v5/${shopId}`;
+    // 1. Send TINY (<500 byte) metadata first -> guaranteed instant notification & card on Shop PC/Phone!
+    const meta = { ...order, previewDataUrl: "" };
+    this._publishRaw(`${base}/meta/${order.id}`, JSON.stringify(meta), true);
+
+    // 2. Send preview image in safe 18KB chunks so public brokers NEVER drop large payloads!
+    if (order.previewDataUrl) {
+      const compactUrl = await this._compressPreview(order.previewDataUrl);
+      const chunkSize = 18000;
+      const total = Math.ceil(compactUrl.length / chunkSize);
+      for (let i = 0; i < total; i++) {
+        const chunkPayload = JSON.stringify({
+          id: order.id,
+          idx: i,
+          total,
+          data: compactUrl.slice(i * chunkSize, (i + 1) * chunkSize)
+        });
+        this._publishRaw(`${base}/chunk/${order.id}/${i}`, chunkPayload, true);
+      }
+    }
+    return this.connected;
   },
 
   publishStatus(shopId, orderId, status, token) {
     if (!shopId || !orderId) return;
-    const topic = `printdwar/v4/${shopId}/status/${orderId}`;
-    const payload = JSON.stringify({ id: orderId, status, token, updatedAt: Date.now() });
-    if (this.client && this.connected) {
-      this.client.publish(topic, payload, { qos: 1, retain: true });
-    } else {
-      this.pendingPublishes.push({ topic, payload, retain: true });
-    }
+    const topic = `printdwar/v5/${shopId}/status/${orderId}`;
+    this._publishRaw(topic, JSON.stringify({ id: orderId, status, token, updatedAt: Date.now() }), true);
   },
 
   _notifyConn(state) {
@@ -375,6 +439,18 @@ const Store = {
     this.saveOrders(orders, id);
     this.addNotification(`New print order #${order.token}: ${order.fileName}`, id);
     return { isNew: true, order };
+  },
+
+  attachOrderPreview(orderId, previewDataUrl, shopId = null) {
+    const id = shopId || this.getActiveShopId();
+    const orders = this.getOrders(id);
+    const idx = orders.findIndex(o => o.id === orderId);
+    if (idx !== -1 && previewDataUrl) {
+      orders[idx].previewDataUrl = previewDataUrl;
+      this.saveOrders(orders, id);
+      return orders[idx];
+    }
+    return null;
   },
 
   async syncCloudOrders(shopId = null) {
@@ -933,6 +1009,92 @@ const ImageUtils = {
     // Apply crisp text sharpening on Saaf / Colour / B&W scans!
     if (filterType === "saaf" || filterType === "colour" || filterType === "sharp") {
       this.sharpenCanvas(canvas, 0.52);
+    }
+  },
+
+  // Real AI Person Background Remover powered by Google MediaPipe Selfie Segmentation!
+  _mpSeg: null,
+  _mpResolve: null,
+
+  async removeBackgroundAI(srcImg, options = {}) {
+    const mode = options.mode || "person";
+    // For logos/products or if MediaPipe didn't load (offline), use color flood-fill fallback
+    if (mode !== "person" || typeof SelfieSegmentation === "undefined") {
+      return this.removeBackgroundSmart(srcImg, options);
+    }
+
+    try {
+      if (!this._mpSeg) {
+        const seg = new SelfieSegmentation({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+        });
+        seg.setOptions({ modelSelection: 1 });
+        seg.onResults((results) => {
+          if (this._mpResolve) {
+            const r = this._mpResolve;
+            this._mpResolve = null;
+            r(results);
+          }
+        });
+        this._mpSeg = seg;
+      }
+
+      const maxDim = 900;
+      let w = srcImg.naturalWidth || srcImg.width;
+      let h = srcImg.naturalHeight || srcImg.height;
+      if (w > maxDim || h > maxDim) {
+        const sc = maxDim / Math.max(w, h);
+        w = Math.round(w * sc);
+        h = Math.round(h * sc);
+      }
+
+      const srcC = document.createElement("canvas");
+      srcC.width = w; srcC.height = h;
+      const sCtx = srcC.getContext("2d", { willReadFrequently: true });
+      sCtx.drawImage(srcImg, 0, 0, w, h);
+
+      const results = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          this._mpResolve = null;
+          reject(new Error("AI timeout"));
+        }, 12000);
+        this._mpResolve = (res) => { clearTimeout(timer); resolve(res); };
+        this._mpSeg.send({ image: srcC }).catch((err) => { clearTimeout(timer); reject(err); });
+      });
+
+      const maskC = document.createElement("canvas");
+      maskC.width = w; maskC.height = h;
+      const mCtx = maskC.getContext("2d", { willReadFrequently: true });
+      const featherPx = Math.max(0, Math.min(4, Math.round((options.feather ?? 10) / 7)));
+      if (featherPx > 0) mCtx.filter = `blur(${featherPx}px)`;
+      mCtx.drawImage(results.segmentationMask, 0, 0, w, h);
+
+      const imgData = sCtx.getImageData(0, 0, w, h);
+      const maskData = mCtx.getImageData(0, 0, w, h).data;
+      const d = imgData.data;
+
+      // Tolerance slider tunes mask cutoff cleanly (default 48 -> balanced studio hair/shoulder edge)
+      const tol = options.tolerance ?? 48;
+      const center = Math.max(0.25, Math.min(0.75, 0.35 + ((tol - 48) / 140)));
+      const low = Math.max(0.05, center - 0.16);
+      const high = Math.min(0.95, center + 0.16);
+      const span = Math.max(0.05, high - low);
+
+      for (let i = 0; i < d.length; i += 4) {
+        const m = maskData[i] / 255; // 1.0 = person, 0.0 = background
+        let alpha = 0;
+        if (m >= high) alpha = 255;
+        else if (m > low) alpha = Math.round(((m - low) / span) * 255);
+        d[i + 3] = alpha;
+      }
+
+      const outC = document.createElement("canvas");
+      outC.width = w; outC.height = h;
+      outC.getContext("2d").putImageData(imgData, 0, 0);
+      return outC;
+    } catch (err) {
+      console.warn("MediaPipe AI BG fallback:", err);
+      return this.removeBackgroundSmart(srcImg, options);
     }
   },
 

@@ -725,19 +725,21 @@ const CustomerApp = {
   onPpUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    showToast("Background remove ho raha hai...");
+    showToast("✨ AI se background saaf ho raha hai (1–2 sec)...");
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
-      img.onload = () => {
+      img.onload = async () => {
         this.state.ppOrigImg = img;
-        this.state.ppCutoutCanvas = ImageUtils.removeBackgroundSmart(img, { mode: "person", tolerance: 46, feather: 14 });
+        this.state.ppCutoutCanvas = await ImageUtils.removeBackgroundAI(img, { mode: "person", tolerance: 48, feather: 12 });
         this.state.mode = "pp_rang";
         this.render();
+        showToast("✓ Background remove ho gaya!", "success");
       };
       img.src = ev.target.result;
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   },
 
   renderPpRang(el) {

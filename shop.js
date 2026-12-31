@@ -114,6 +114,10 @@ document.addEventListener("DOMContentLoaded", () => {
       updateBadgesAndNotifs();
       if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
     },
+    onPreview: (orderId, previewDataUrl) => {
+      Store.attachOrderPreview(orderId, previewDataUrl, session.shopId);
+      if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
+    },
     onStatus: (stObj) => {
       if (stObj && stObj.id && stObj.status) {
         Store.updateOrderStatus(stObj.id, stObj.status, session.shopId, true);
