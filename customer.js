@@ -67,6 +67,25 @@ const CustomerApp = {
       }
     });
 
+    // Zero-Config Built-In Live Relay so orders reach Shop Owner across any phone/browser!
+    LiveRelay.connect(this.state.shopId, "customer", {
+      onConnChange: (st) => {
+        const b = document.getElementById("custLiveBadge");
+        if (!b) return;
+        if (st === "online") { b.className = "badge badge-green"; b.textContent = "🟢 Live"; }
+        else if (st === "connecting") { b.className = "badge badge-orange"; b.textContent = "🟡 Sync..."; }
+        else { b.className = "badge badge-gray"; b.textContent = "⚪ Local"; }
+      },
+      onStatus: (stObj) => {
+        if (stObj && stObj.id && stObj.status) {
+          Store.updateOrderStatus(stObj.id, stObj.status, this.state.shopId, true);
+          if (this.state.mode === "sent" && this.state.activeOrderId === stObj.id) {
+            this.render();
+          }
+        }
+      }
+    });
+
     this.initCropCanvasListeners();
     this.render();
   },
@@ -358,15 +377,15 @@ const CustomerApp = {
 
     // If card photo was taken vertically (portrait), warp tall then auto-rotate 90° to landscape!
     const isPortraitCard = leftH > topW * 1.12;
-    const warpW = isPortraitCard ? 540 : 856;
-    const warpH = isPortraitCard ? 856 : 540;
+    const warpW = isPortraitCard ? 808 : 1280;
+    const warpH = isPortraitCard ? 1280 : 808;
     const warped = ImageUtils.perspectiveWarp(rawImg, corners, warpW, warpH);
 
     // Normalize to landscape 856 x 540 + apply user's manual rotation
     const totalRot = ((isPortraitCard ? 90 : 0) + extraRot) % 360;
     const finalC = document.createElement("canvas");
-    finalC.width = 856;
-    finalC.height = 540;
+    finalC.width = 1280;
+    finalC.height = 808;
     const fCtx = finalC.getContext("2d");
     fCtx.fillStyle = "#FFFFFF";
     fCtx.fillRect(0, 0, finalC.width, finalC.height);
@@ -560,6 +579,37 @@ const CustomerApp = {
       ctx.textBaseline = "middle";
       ctx.fillText(String(i + 1), px, py);
     });
+
+    // 2.2x Magnifier Loupe while dragging a corner so finger never hides exact Aadhaar edge!
+    if (this.state.cropDraggingIdx !== -1) {
+      const p = pts[this.state.cropDraggingIdx];
+      const lx = p.x < 0.5 ? c.width - 66 : 66;
+      const ly = 66;
+      const r = 52;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(lx, ly, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = "#000";
+      ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+      const srcX = p.x * rawImg.naturalWidth;
+      const srcY = p.y * rawImg.naturalHeight;
+      const cropSpan = Math.min(rawImg.naturalWidth, rawImg.naturalHeight) * 0.22;
+      ctx.drawImage(rawImg, srcX - cropSpan / 2, srcY - cropSpan / 2, cropSpan, cropSpan, lx - r, ly - r, r * 2, r * 2);
+      // Crosshair inside loupe
+      ctx.strokeStyle = "#E85D26";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx - 14, ly); ctx.lineTo(lx + 14, ly);
+      ctx.moveTo(lx, ly - 14); ctx.lineTo(lx, ly + 14);
+      ctx.stroke();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(lx, ly, r, 0, Math.PI * 2);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
   },
 
   initCropCanvasListeners() {
@@ -591,14 +641,14 @@ const CustomerApp = {
       this.state.cropDraftCorners[this.state.cropDraggingIdx] = pos;
       this.drawCropOverlay();
     });
-    const endDrag = () => { this.state.cropDraggingIdx = -1; };
+    const endDrag = () => { if (this.state.cropDraggingIdx !== -1) { this.state.cropDraggingIdx = -1; this.drawCropOverlay(); } };
     c.addEventListener("pointerup", endDrag);
     c.addEventListener("pointercancel", endDrag);
   },
 
   buildIdA4Canvas() {
     // Exact ISO/IEC 7810 ID-1 real size: 85.6 × 54 mm side-by-side on A4 (210 × 297 mm)
-    const pxPerMm = 3.8;
+    const pxPerMm = 6.0;
     const c = document.createElement("canvas");
     c.width = Math.round(210 * pxPerMm);
     c.height = Math.round(297 * pxPerMm);
@@ -634,7 +684,7 @@ const CustomerApp = {
     if (this.state.idBackWarpedCanvas) {
       drawCard(this.state.idBackWarpedCanvas, startX + cardW + Math.round(10 * pxPerMm), startY);
     }
-    this.state.previewDataUrl = c.toDataURL("image/jpeg", 0.92);
+    this.state.previewDataUrl = c.toDataURL("image/jpeg", 0.88);
   },
 
   /* ---------- 3. PASSPORT PHOTO FLOW ---------- */

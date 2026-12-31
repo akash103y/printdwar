@@ -95,7 +95,35 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 2.5-second polling for both Local & Cross-Device Firebase Cloud Sync
+  // Zero-Config Built-In Live Relay (works across Chrome <-> Samsung Internet & Phone <-> PC!)
+  LiveRelay.connect(session.shopId, "shop", {
+    onConnChange: (st) => {
+      const b = document.getElementById("liveConnBadge");
+      if (!b) return;
+      if (st === "online") { b.className = "badge badge-green"; b.textContent = "🟢 Live"; }
+      else if (st === "connecting") { b.className = "badge badge-orange"; b.textContent = "🟡 Connecting..."; }
+      else { b.className = "badge badge-gray"; b.textContent = "⚪ Local"; }
+    },
+    onOrder: (remoteOrder) => {
+      if (!remoteOrder || !remoteOrder.id) return;
+      const res = Store.upsertRemoteOrder(remoteOrder, session.shopId);
+      if (res.isNew && !knownOrderIds.has(res.order.id)) {
+        knownOrderIds.add(res.order.id);
+        if (res.order.status === "new") handleIncomingOrderAlert(res.order);
+      }
+      updateBadgesAndNotifs();
+      if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
+    },
+    onStatus: (stObj) => {
+      if (stObj && stObj.id && stObj.status) {
+        Store.updateOrderStatus(stObj.id, stObj.status, session.shopId, true);
+        updateBadgesAndNotifs();
+        if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
+      }
+    }
+  });
+
+  // 2.5-second polling for Local & Optional Firebase Cloud Sync
   pollTimer = setInterval(() => checkIncomingOrders(true), 2500);
   checkIncomingOrders(true);
 
@@ -331,7 +359,7 @@ function renderDashboard(el) {
         <p class="text-xs text-muted" style="margin:3px 0 0;">
           ${cloudConnected
             ? "☁️ Live Cloud Sync Active — Alag-alag phone se bheje gaye orders yahan live dikhenge."
-            : "💡 Alag-alag phone se live order receive karne ke liye Shop Settings mein free Cloud Sync jodein."}
+            : "🟢 Live Relay Active — Alag-alag phone ya browser se aane wale orders turant sound ke saath yahan dikhenge!"}
         </p>
       </div>
       <div class="flex gap-2" style="flex-wrap:wrap;">
@@ -387,7 +415,7 @@ function renderDashboard(el) {
           <div class="text-xs text-muted mt-1">
             ${cloudConnected
               ? "Customer apne phone se QR scan karke file bhejega to aapke PC/Phone par turant sound ke saath dikhega."
-              : "Same phone/PC par bina setup ke chalta hai. Alag-alag phone par live order ke liye Shop Settings mein Firebase URL dalein."}
+              : "Built-in Live Relay ON hai — alag phone/browser se QR scan karne par order turant aayega. (Private backup ke liye optional Firebase URL Settings mein jod sakte hain.)"}
           </div>
         </div>
         <div class="flex gap-2">

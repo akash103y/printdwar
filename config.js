@@ -1,17 +1,17 @@
 /* ==========================================================================
    ScanSePrint / PrintDwar Pro — Core Configuration, Real Auth,
-   Real-Time Sync (Local + Optional Firebase RTDB), & Advanced Image Engine
-   100% Free Edition — WhatsApp Support: +91 6377625255
+   Zero-Config Cross-Device Live Relay (MQTT WSS + Optional Firebase RTDB),
+   & HD Document / Aadhaar Auto-Crop + Homography + Sharp Scan Engine
+   v4.0 — 100% Free Edition — WhatsApp Support: +91 6377625255
    ========================================================================== */
 
 const APP_CONFIG = {
   brandName: "ScanSePrint",
   tagline: "100% Free QR Printing for Local Shops & Cyber Cafes",
-  version: "3.0.0-Free-Pro",
+  version: "4.0.0-Free-Pro",
   supportWhatsApp: "916377625255",
   supportPhoneDisplay: "6377625255",
-  // Optional: Paste your Firebase Realtime Database URL here (or in Shop Settings)
-  // Example: "https://your-project-id-default-rtdb.firebaseio.com"
+  // Optional private Firebase Realtime Database URL (built-in Live Relay works without it!)
   firebaseDbUrl: ""
 };
 
@@ -35,7 +35,6 @@ const DEFAULT_EMPTY_SHOP = {
   },
   soundEnabled: true,
   autoDeleteHours: 24,
-  showInTopShops: true,
   language: "en",
   logoDataUrl: "",
   firebaseDbUrl: ""
@@ -54,10 +53,10 @@ const STORAGE_KEYS = {
 };
 
 const SSP_CHANNEL = typeof BroadcastChannel !== "undefined"
-  ? new BroadcastChannel("scanseprint_realtime_v3")
+  ? new BroadcastChannel("scanseprint_realtime_v4")
   : null;
 
-/* ---------- Audio Chime (Auto-unlocked on first user gesture) ---------- */
+/* ---------- Audio Chime + Vibration (Auto-unlocked on first gesture) ---------- */
 let _audioCtx = null;
 function unlockAudioContext() {
   try {
@@ -70,6 +69,161 @@ function unlockAudioContext() {
 ["click", "touchstart", "keydown"].forEach(ev => {
   window.addEventListener(ev, unlockAudioContext, { passive: true });
 });
+
+/* ==========================================================================
+   ZERO-CONFIG CROSS-DEVICE LIVE RELAY (MQTT over Secure WebSockets)
+   Works across Chrome <-> Samsung Internet & Customer Phone <-> Shop PC
+   with zero signup, zero API keys, and automatic port-443 failover!
+   ========================================================================== */
+const LiveRelay = {
+  brokers: [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt",
+    "wss://mqtt.eclipseprojects.io:443/mqtt"
+  ],
+  brokerIdx: 0,
+  client: null,
+  connected: false,
+  shopId: "",
+  role: "shop",
+  onOrderCb: null,
+  onStatusCb: null,
+  onConnChangeCb: null,
+  pendingPublishes: [],
+
+  connect(shopId, role = "shop", callbacks = {}) {
+    if (!shopId || typeof mqtt === "undefined") {
+      this._notifyConn("offline");
+      return;
+    }
+    this.shopId = shopId;
+    this.role = role;
+    this.onOrderCb = callbacks.onOrder || null;
+    this.onStatusCb = callbacks.onStatus || null;
+    this.onConnChangeCb = callbacks.onConnChange || null;
+
+    this._tryBroker(0);
+  },
+
+  _tryBroker(idx) {
+    if (this.client) {
+      try { this.client.end(true); } catch { /* ignore */ }
+      this.client = null;
+    }
+    this.brokerIdx = idx % this.brokers.length;
+    const url = this.brokers[this.brokerIdx];
+    this._notifyConn("connecting");
+
+    const clientId = "ssp_" + this.role + "_" + Math.random().toString(36).slice(2, 10);
+    let settled = false;
+
+    const failTimer = setTimeout(() => {
+      if (!settled && !this.connected) {
+        settled = true;
+        this._tryBroker(this.brokerIdx + 1);
+      }
+    }, 6500);
+
+    try {
+      const client = mqtt.connect(url, {
+        clientId,
+        clean: true,
+        connectTimeout: 6000,
+        reconnectPeriod: 4000,
+        keepalive: 30
+      });
+      this.client = client;
+
+      client.on("connect", () => {
+        settled = true;
+        clearTimeout(failTimer);
+        this.connected = true;
+        this._notifyConn("online");
+
+        const base = `printdwar/v4/${this.shopId}`;
+        if (this.role === "shop") {
+          client.subscribe(`${base}/orders/+`, { qos: 1 });
+          client.subscribe(`${base}/status/+`, { qos: 1 });
+        } else {
+          client.subscribe(`${base}/status/+`, { qos: 1 });
+        }
+
+        // Flush any queued outgoing publishes
+        while (this.pendingPublishes.length > 0) {
+          const item = this.pendingPublishes.shift();
+          client.publish(item.topic, item.payload, { qos: 1, retain: item.retain });
+        }
+      });
+
+      client.on("message", (topic, messageBuf) => {
+        try {
+          const raw = messageBuf.toString();
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (topic.includes("/orders/") && this.onOrderCb) {
+            this.onOrderCb(data);
+          } else if (topic.includes("/status/") && this.onStatusCb) {
+            this.onStatusCb(data);
+          }
+        } catch { /* ignore malformed */ }
+      });
+
+      client.on("offline", () => {
+        this.connected = false;
+        this._notifyConn("connecting");
+      });
+
+      client.on("error", () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(failTimer);
+          this._tryBroker(this.brokerIdx + 1);
+        }
+      });
+    } catch {
+      clearTimeout(failTimer);
+      this._notifyConn("offline");
+    }
+  },
+
+  publishOrder(shopId, order) {
+    return new Promise((resolve) => {
+      if (!shopId || !order) { resolve(false); return; }
+      const topic = `printdwar/v4/${shopId}/orders/${order.id}`;
+      const payload = JSON.stringify(order);
+      if (this.client && this.connected) {
+        this.client.publish(topic, payload, { qos: 1, retain: true }, (err) => resolve(!err));
+      } else {
+        this.pendingPublishes.push({ topic, payload, retain: true });
+        if (!this.client) this.connect(shopId, "customer");
+        // Wait up to 3.5s for connection & flush
+        let waited = 0;
+        const iv = setInterval(() => {
+          waited += 250;
+          if (this.connected || waited >= 3500) {
+            clearInterval(iv);
+            resolve(this.connected);
+          }
+        }, 250);
+      }
+    });
+  },
+
+  publishStatus(shopId, orderId, status, token) {
+    if (!shopId || !orderId) return;
+    const topic = `printdwar/v4/${shopId}/status/${orderId}`;
+    const payload = JSON.stringify({ id: orderId, status, token, updatedAt: Date.now() });
+    if (this.client && this.connected) {
+      this.client.publish(topic, payload, { qos: 1, retain: true });
+    } else {
+      this.pendingPublishes.push({ topic, payload, retain: true });
+    }
+  },
+
+  _notifyConn(state) {
+    if (this.onConnChangeCb) this.onConnChangeCb(state);
+  }
+};
 
 /* ---------- Auth + Multi-Shop + Real-Time Store ---------- */
 const Store = {
@@ -105,7 +259,6 @@ const Store = {
     accounts.push(acc);
     this.saveAccounts(accounts);
 
-    // Initialize clean shop profile for new dukandar (no pre-filled other person's details!)
     const freshShop = {
       ...DEFAULT_EMPTY_SHOP,
       id: shopId,
@@ -186,8 +339,42 @@ const Store = {
 
   saveOrders(orders, shopId = null) {
     const id = shopId || this.getActiveShopId();
-    localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + id, JSON.stringify(orders));
+    // Cap preview storage to avoid localStorage 5MB quota errors
+    if (orders.length > 18) orders.slice(15).forEach(o => { o.previewDataUrl = ""; });
+    try {
+      localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + id, JSON.stringify(orders));
+    } catch {
+      // If quota hit, drop oldest previews and retry
+      orders.slice(6).forEach(o => { o.previewDataUrl = ""; });
+      try { localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + id, JSON.stringify(orders)); } catch { /* ignore */ }
+    }
     this.broadcast("ORDERS_UPDATED", { shopId: id, count: orders.length });
+  },
+
+  // Merge an incoming remote order (from LiveRelay MQTT) cleanly into local store
+  upsertRemoteOrder(order, shopId = null) {
+    if (!order || !order.id) return { isNew: false, order: null };
+    const id = shopId || this.getActiveShopId();
+    const orders = this.getOrders(id);
+    const existingIdx = orders.findIndex(o => o.id === order.id);
+    if (existingIdx !== -1) {
+      // Preserve newer status if already updated locally
+      const existing = orders[existingIdx];
+      const merged = { ...order, status: (existing.updatedAt || 0) > (order.updatedAt || 0) ? existing.status : order.status };
+      orders[existingIdx] = merged;
+      this.saveOrders(orders, id);
+      return { isNew: false, order: merged };
+    }
+    // Re-number token cleanly if collision with existing local token
+    const maxToken = orders.reduce((m, o) => Math.max(m, o.token || 0), 0);
+    if (!order.token || orders.some(o => o.token === order.token)) {
+      order.token = maxToken + 1;
+    }
+    orders.unshift(order);
+    orders.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    this.saveOrders(orders, id);
+    this.addNotification(`New print order #${order.token}: ${order.fileName}`, id);
+    return { isNew: true, order };
   },
 
   async syncCloudOrders(shopId = null) {
@@ -202,7 +389,7 @@ const Store = {
       const arr = Object.values(data).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const prevIds = new Set(this.getOrders(id).map(o => o.id));
       const newlyArrived = arr.filter(o => !prevIds.has(o.id) && o.status === "new");
-      localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + id, JSON.stringify(arr));
+      this.saveOrders(arr, id);
       return { all: arr, newlyArrived };
     } catch {
       return null;
@@ -237,12 +424,15 @@ const Store = {
     };
 
     orders.unshift(newOrder);
-    if (orders.length > 25) orders.slice(20).forEach(o => { o.previewDataUrl = ""; });
     this.saveOrders(orders, id);
     this.addNotification(`New print order #${nextToken}: ${newOrder.fileName}`, id);
     this.broadcast("NEW_ORDER", { shopId: id, order: newOrder });
 
-    // Optional Cloud Push (Firebase Realtime DB REST API) for cross-device live sync!
+    // 1. Instant Zero-Config Live Relay (works across separate phones & Chrome <-> Samsung Internet!)
+    const relaySent = await LiveRelay.publishOrder(id, newOrder);
+    newOrder._relaySent = relaySent;
+
+    // 2. Optional Private Firebase Realtime DB Sync
     const dbUrl = this.getCloudDbUrl(id);
     if (dbUrl) {
       try {
@@ -252,13 +442,13 @@ const Store = {
           body: JSON.stringify(newOrder)
         });
       } catch (err) {
-        console.warn("Cloud sync write failed:", err);
+        console.warn("Firebase write failed:", err);
       }
     }
     return newOrder;
   },
 
-  async updateOrderStatus(orderId, newStatus, shopId = null) {
+  async updateOrderStatus(orderId, newStatus, shopId = null, fromRemote = false) {
     const id = shopId || this.getActiveShopId();
     const orders = this.getOrders(id);
     const idx = orders.findIndex(o => o.id === orderId);
@@ -268,15 +458,18 @@ const Store = {
       this.saveOrders(orders, id);
       this.broadcast("ORDER_STATUS_CHANGED", { shopId: id, id: orderId, status: newStatus, token: orders[idx].token });
 
-      const dbUrl = this.getCloudDbUrl(id);
-      if (dbUrl) {
-        try {
-          await fetch(`${dbUrl}/shops/${encodeURIComponent(id)}/orders/${encodeURIComponent(orderId)}.json`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status: newStatus, updatedAt: Date.now() })
-          });
-        } catch { /* ignore */ }
+      if (!fromRemote) {
+        LiveRelay.publishStatus(id, orderId, newStatus, orders[idx].token);
+        const dbUrl = this.getCloudDbUrl(id);
+        if (dbUrl) {
+          try {
+            await fetch(`${dbUrl}/shops/${encodeURIComponent(id)}/orders/${encodeURIComponent(orderId)}.json`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ status: newStatus, updatedAt: Date.now() })
+            });
+          } catch { /* ignore */ }
+        }
       }
       return orders[idx];
     }
@@ -328,24 +521,24 @@ const Store = {
 
   playOrderChime() {
     try {
+      if (navigator.vibrate) navigator.vibrate([180, 90, 220]);
       unlockAudioContext();
       const ctx = _audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       _audioCtx = ctx;
       if (ctx.state === "suspended") ctx.resume();
       const now = ctx.currentTime;
-      // Clear 4-note shop bell chime
       [587.33, 783.99, 987.77, 1174.66].forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, now + i * 0.11);
         gain.gain.setValueAtTime(0.001, now + i * 0.11);
-        gain.gain.exponentialRampToValueAtTime(0.32, now + i * 0.11 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.35, now + i * 0.11 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.36);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + i * 0.11);
-        osc.stop(now + i * 0.11 + 0.38);
+        osc.stop(now + i * 0.11 + 0.4);
       });
     } catch { /* ignore */ }
   }
@@ -386,20 +579,20 @@ function showToast(message, type = "default") {
 }
 
 /* ==========================================================================
-   ADVANCED CLIENT-SIDE DOCUMENT & CARD SCANNER ENGINE
-   1. Auto-detects Aadhaar / PAN / ID Card edges against dark/textured backgrounds
-   2. Auto-rotates vertical card photos to landscape
-   3. Illumination / Shadow Normalization for genuine "Saaf Scan" whiteness!
+   HD DOCUMENT & AADHAAR / PAN CARD SCANNER ENGINE (v4.0)
+   1. Connected-Component Largest White-Card Blob Detector (ignores wood desk/cloth!)
+   2. True 8-DOF Projective Homography + Bilinear Interpolation (Zero Blur!)
+   3. Gentle Illumination Normalization + Unsharp Mask Sharpening (Razor-Sharp Text!)
    ========================================================================== */
 const ImageUtils = {
-  // Automatically detect rectangular bright card (Aadhaar/PAN/ID) against table/surface background
+  // Finds the exact 4 corners of an Aadhaar/PAN/ID card even on wooden desks or patterned surfaces
   detectCardCorners(srcImg) {
     const sw = srcImg.naturalWidth || srcImg.width;
     const sh = srcImg.naturalHeight || srcImg.height;
-    const maxS = 220;
+    const maxS = 240;
     const scale = Math.min(maxS / sw, maxS / sh, 1);
-    const w = Math.max(40, Math.round(sw * scale));
-    const h = Math.max(40, Math.round(sh * scale));
+    const w = Math.max(48, Math.round(sw * scale));
+    const h = Math.max(48, Math.round(sh * scale));
 
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
@@ -407,64 +600,254 @@ const ImageUtils = {
     ctx.drawImage(srcImg, 0, 0, w, h);
     const d = ctx.getImageData(0, 0, w, h).data;
 
-    // Sample outer 5% border to measure background color & luminance
-    let bgR = 0, bgG = 0, bgB = 0, bgCnt = 0;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (x < w * 0.05 || x > w * 0.95 || y < h * 0.05 || y > h * 0.95) {
-          const i = (y * w + x) * 4;
-          bgR += d[i]; bgG += d[i + 1]; bgB += d[i + 2]; bgCnt++;
-        }
-      }
+    // Build luminance histogram to find adaptive white-card paper threshold
+    const lumArr = new Uint8Array(w * h);
+    const satArr = new Float32Array(w * h);
+    const hist = new Int32Array(256);
+
+    for (let i = 0, p = 0; p < w * h; p++, i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+      const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+      lumArr[p] = lum;
+      satArr[p] = maxC > 0 ? (maxC - minC) / maxC : 0;
+      hist[lum]++;
     }
-    bgR /= bgCnt; bgG /= bgCnt; bgB /= bgCnt;
-    const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
 
-    // Compute foreground mask: pixels significantly different from outer border OR bright card paper
-    const rowScores = new Float32Array(h);
-    const colScores = new Float32Array(w);
+    // Find 72nd percentile brightness (card paper is typically in the brightest 25-35% of the photo)
+    let cum = 0, p72 = 175;
+    const target = w * h * 0.72;
+    for (let v = 0; v < 256; v++) {
+      cum += hist[v];
+      if (cum >= target) { p72 = v; break; }
+    }
+    const brightThresh = Math.max(145, Math.min(205, p72 - 14));
 
+    // Pass 1: Bright low-saturation card paper mask (perfect for Aadhaar, Voter ID, paper docs)
+    const rawMask = new Uint8Array(w * h);
+    for (let p = 0; p < w * h; p++) {
+      if (lumArr[p] >= brightThresh && satArr[p] < 0.28) rawMask[p] = 1;
+    }
+
+    // Morphological closing (dilate 2px then erode 1px) so dark text/photo inside card merges into 1 solid blob!
+    const dil = new Uint8Array(w * h);
     for (let y = 2; y < h - 2; y++) {
       for (let x = 2; x < w - 2; x++) {
-        const i = (y * w + x) * 4;
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        const distBg = Math.hypot(r - bgR, g - bgG, b - bgB);
-        const isCardLike = (distBg > 42) || (bgLum < 150 && lum > bgLum + 32) || (lum > 185 && distBg > 24);
-        if (isCardLike) {
-          rowScores[y]++;
-          colScores[x]++;
+        let hit = 0;
+        for (let dy = -2; dy <= 2 && !hit; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (rawMask[(y + dy) * w + (x + dx)]) { hit = 1; break; }
+          }
         }
+        dil[y * w + x] = hit;
+      }
+    }
+    const closed = new Uint8Array(w * h);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        closed[y * w + x] = (
+          dil[y * w + x] && dil[y * w + x - 1] && dil[y * w + x + 1] &&
+          dil[(y - 1) * w + x] && dil[(y + 1) * w + x]
+        ) ? 1 : 0;
       }
     }
 
-    // Find tight bounding box where at least 18% of row/col is card foreground
-    const minColHit = h * 0.14;
-    const minRowHit = w * 0.14;
-    let minX = 0, maxX = w - 1, minY = 0, maxY = h - 1;
+    const extractBestQuad = (mask) => {
+      const visited = new Uint8Array(w * h);
+      const queue = new Int32Array(w * h);
+      let bestPts = null;
+      let bestArea = 0;
 
-    for (let x = 2; x < w - 2; x++) { if (colScores[x] >= minColHit) { minX = x; break; } }
-    for (let x = w - 3; x >= 2; x--) { if (colScores[x] >= minColHit) { maxX = x; break; } }
-    for (let y = 2; y < h - 2; y++) { if (rowScores[y] >= minRowHit) { minY = y; break; } }
-    for (let y = h - 3; y >= 2; y--) { if (rowScores[y] >= minRowHit) { maxY = y; break; } }
+      for (let p = 0; p < w * h; p++) {
+        if (!mask[p] || visited[p]) continue;
+        let head = 0, tail = 0;
+        queue[tail++] = p;
+        visited[p] = 1;
+        const comp = [];
 
-    // Safety fallback if detection collapsed or covered <20% of image
-    const boxW = (maxX - minX) / w;
-    const boxH = (maxY - minY) / h;
-    if (boxW < 0.22 || boxH < 0.18) {
-      return [{ x: 0.04, y: 0.04 }, { x: 0.96, y: 0.04 }, { x: 0.96, y: 0.96 }, { x: 0.04, y: 0.96 }];
-    }
+        while (head < tail) {
+          const cur = queue[head++];
+          comp.push(cur);
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          if (cx > 0 && mask[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
+          if (cx + 1 < w && mask[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
+          if (cy > 0 && mask[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[tail++] = cur - w; }
+          if (cy + 1 < h && mask[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[tail++] = cur + w; }
+        }
 
-    // Add tiny 1.2% breathing margin so card border isn't clipped
-    const x1 = Math.max(0.01, minX / w - 0.012);
-    const y1 = Math.max(0.01, minY / h - 0.012);
-    const x2 = Math.min(0.99, maxX / w + 0.012);
-    const y2 = Math.min(0.99, maxY / h + 0.012);
+        const areaFrac = comp.length / (w * h);
+        if (areaFrac > 0.05 && areaFrac < 0.88 && comp.length > bestArea) {
+          bestArea = comp.length;
+          bestPts = comp;
+        }
+      }
 
-    return [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }];
+      if (!bestPts) return null;
+
+      // Extreme-sum / extreme-diff 4 quadrilateral corners (works even for angled/tilted cards!)
+      let tl = null, tr = null, br = null, bl = null;
+      let minSum = 1e9, maxSum = -1e9, maxDiff = -1e9, minDiff = 1e9;
+      let minX = w, maxX = 0, minY = h, maxY = 0;
+
+      for (let i = 0; i < bestPts.length; i++) {
+        const pos = bestPts[i];
+        const x = pos % w;
+        const y = (pos - x) / w;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        const s = x + y, df = x - y;
+        if (s < minSum) { minSum = s; tl = { x, y }; }
+        if (s > maxSum) { maxSum = s; br = { x, y }; }
+        if (df > maxDiff) { maxDiff = df; tr = { x, y }; }
+        if (df < minDiff) { minDiff = df; bl = { x, y }; }
+      }
+
+      const boxW = (maxX - minX) / w;
+      const boxH = (maxY - minY) / h;
+      if (boxW < 0.18 || boxH < 0.14) return null;
+
+      // If blob is reasonably rectangular (fill ratio > 0.62), use crisp 4 corners; else tight box
+      const fillRatio = bestPts.length / Math.max(1, (maxX - minX) * (maxY - minY));
+      if (fillRatio > 0.58 && tl && tr && br && bl) {
+        return [
+          { x: Math.max(0.005, tl.x / w), y: Math.max(0.005, tl.y / h) },
+          { x: Math.min(0.995, tr.x / w), y: Math.max(0.005, tr.y / h) },
+          { x: Math.min(0.995, br.x / w), y: Math.min(0.995, br.y / h) },
+          { x: Math.max(0.005, bl.x / w), y: Math.min(0.995, bl.y / h) }
+        ];
+      }
+      return [
+        { x: Math.max(0.01, minX / w), y: Math.max(0.01, minY / h) },
+        { x: Math.min(0.99, maxX / w), y: Math.max(0.01, minY / h) },
+        { x: Math.min(0.99, maxX / w), y: Math.min(0.99, maxY / h) },
+        { x: Math.max(0.01, minX / w), y: Math.min(0.99, maxY / h) }
+      ];
+    };
+
+    const quad1 = extractBestQuad(closed);
+    if (quad1) return quad1;
+
+    // Fallback: safe centered card crop frame so user can quickly adjust if needed
+    return [{ x: 0.06, y: 0.12 }, { x: 0.94, y: 0.12 }, { x: 0.94, y: 0.88 }, { x: 0.06, y: 0.88 }];
   },
 
-  // Illumination Normalization + Clean Scan Filters ('original' | 'saaf' | 'colour' | 'bw' | 'grayscale' | 'sharp')
+  // Solve 8x8 linear system (Gaussian elimination) for exact 2D Projective Homography
+  _solveHomography(dstPts, srcPts) {
+    const A = [], B = [];
+    for (let i = 0; i < 4; i++) {
+      const dx = dstPts[i].x, dy = dstPts[i].y;
+      const sx = srcPts[i].x, sy = srcPts[i].y;
+      A.push([dx, dy, 1, 0, 0, 0, -dx * sx, -dy * sx]); B.push(sx);
+      A.push([0, 0, 0, dx, dy, 1, -dx * sy, -dy * sy]); B.push(sy);
+    }
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      let maxRow = i;
+      for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+      [A[i], A[maxRow]] = [A[maxRow], A[i]];
+      [B[i], B[maxRow]] = [B[maxRow], B[i]];
+      const piv = A[i][i] || 1e-10;
+      for (let j = i; j < n; j++) A[i][j] /= piv;
+      B[i] /= piv;
+      for (let k = 0; k < n; k++) {
+        if (k === i) continue;
+        const f = A[k][i];
+        for (let j = i; j < n; j++) A[k][j] -= f * A[i][j];
+        B[k] -= f * B[i];
+      }
+    }
+    return [...B, 1];
+  },
+
+  // HD Projective Perspective Warp with Bilinear Sub-Pixel Interpolation (Zero Jagged Blur!)
+  perspectiveWarp(srcImg, corners, outWidth, outHeight) {
+    const sw = srcImg.naturalWidth || srcImg.width;
+    const sh = srcImg.naturalHeight || srcImg.height;
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = sw;
+    srcCanvas.height = sh;
+    const sCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+    sCtx.drawImage(srcImg, 0, 0);
+    const sPix = sCtx.getImageData(0, 0, sw, sh).data;
+
+    const dstCanvas = document.createElement("canvas");
+    dstCanvas.width = outWidth;
+    dstCanvas.height = outHeight;
+    const dCtx = dstCanvas.getContext("2d");
+    const dstData = dCtx.createImageData(outWidth, outHeight);
+    const dPix = dstData.data;
+
+    const dstPts = [
+      { x: 0, y: 0 },
+      { x: outWidth - 1, y: 0 },
+      { x: outWidth - 1, y: outHeight - 1 },
+      { x: 0, y: outHeight - 1 }
+    ];
+    const srcPts = corners.map(p => ({ x: p.x * (sw - 1), y: p.y * (sh - 1) }));
+    const H = this._solveHomography(dstPts, srcPts);
+
+    const maxX = sw - 2, maxY = sh - 2;
+    for (let y = 0; y < outHeight; y++) {
+      for (let x = 0; x < outWidth; x++) {
+        const denom = H[6] * x + H[7] * y + 1;
+        const sx = (H[0] * x + H[1] * y + H[2]) / denom;
+        const sy = (H[3] * x + H[4] * y + H[5]) / denom;
+
+        const dIdx = (y * outWidth + x) * 4;
+        if (sx < 0 || sy < 0 || sx > sw - 1 || sy > sh - 1) {
+          dPix[dIdx] = dPix[dIdx + 1] = dPix[dIdx + 2] = 255; dPix[dIdx + 3] = 255;
+          continue;
+        }
+        const x0 = Math.min(maxX, Math.max(0, Math.floor(sx)));
+        const y0 = Math.min(maxY, Math.max(0, Math.floor(sy)));
+        const fx = sx - x0, fy = sy - y0;
+        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+
+        const i00 = (y0 * sw + x0) * 4;
+        const i10 = i00 + 4;
+        const i01 = i00 + sw * 4;
+        const i11 = i01 + 4;
+
+        dPix[dIdx]     = sPix[i00] * w00 + sPix[i10] * w10 + sPix[i01] * w01 + sPix[i11] * w11;
+        dPix[dIdx + 1] = sPix[i00 + 1] * w00 + sPix[i10 + 1] * w10 + sPix[i01 + 1] * w01 + sPix[i11 + 1] * w11;
+        dPix[dIdx + 2] = sPix[i00 + 2] * w00 + sPix[i10 + 2] * w10 + sPix[i01 + 2] * w01 + sPix[i11 + 2] * w11;
+        dPix[dIdx + 3] = 255;
+      }
+    }
+    dCtx.putImageData(dstData, 0, 0);
+    return dstCanvas;
+  },
+
+  // 3x3 Unsharp Mask Sharpening for razor-sharp Aadhaar / PAN text & QR readability
+  sharpenCanvas(canvas, amount = 0.55) {
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const src = ctx.getImageData(0, 0, w, h);
+    const out = ctx.createImageData(w, h);
+    const s = src.data, o = out.data;
+    const cWeight = 1 + 4 * amount;
+    const nWeight = -amount;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+          o[idx] = s[idx]; o[idx + 1] = s[idx + 1]; o[idx + 2] = s[idx + 2]; o[idx + 3] = 255;
+          continue;
+        }
+        const up = idx - w * 4, dn = idx + w * 4, lt = idx - 4, rt = idx + 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const v = s[idx + ch] * cWeight + (s[up + ch] + s[dn + ch] + s[lt + ch] + s[rt + ch]) * nWeight;
+          o[idx + ch] = v < 0 ? 0 : v > 255 ? 255 : v;
+        }
+        o[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+  },
+
+  // Gentle Illumination Normalization + Crisp Text + Unsharp Mask ('original' | 'saaf' | 'colour' | 'bw' | 'grayscale' | 'sharp')
   applyScanFilter(canvas, filterType, fineTune = null) {
     if (filterType === "original" && !fineTune) return;
     const w = canvas.width, h = canvas.height;
@@ -472,15 +855,14 @@ const ImageUtils = {
     const imgData = ctx.getImageData(0, 0, w, h);
     const d = imgData.data;
 
-    // For Saaf / Colour / B&W scans, estimate uneven lighting via low-res blurred background map!
     let bgData = null;
     if (filterType === "saaf" || filterType === "colour" || filterType === "bw" || filterType === "sharp") {
-      const bw = Math.max(16, Math.round(w / 18));
-      const bh = Math.max(16, Math.round(h / 18));
+      const bw = Math.max(18, Math.round(w / 22));
+      const bh = Math.max(18, Math.round(h / 22));
       const small = document.createElement("canvas");
       small.width = bw; small.height = bh;
       const sCtx = small.getContext("2d");
-      sCtx.filter = "blur(3px)";
+      sCtx.filter = "blur(4px)";
       sCtx.drawImage(canvas, 0, 0, bw, bh);
 
       const up = document.createElement("canvas");
@@ -492,48 +874,50 @@ const ImageUtils = {
 
     const brightness = fineTune ? (fineTune.brightness - 100) * 2.0 : 0;
     const contrastVal = fineTune ? fineTune.contrast / 100 : 1;
-    const threshold = fineTune ? fineTune.threshold : 162;
+    const threshold = fineTune ? fineTune.threshold : 158;
 
     for (let i = 0; i < d.length; i += 4) {
       let r = d[i], g = d[i + 1], b = d[i + 2];
 
       if ((filterType === "saaf" || filterType === "colour") && bgData) {
-        // Divide out shadows while preserving natural skin/photo/tricolor saturation!
-        const br = Math.max(70, bgData[i]);
-        const bg = Math.max(70, bgData[i + 1]);
-        const bb = Math.max(70, bgData[i + 2]);
-        const bgAvg = (br + bg + bb) / 3;
-        const gain = Math.min(1.65, 242 / Math.max(95, bgAvg));
+        const bgAvg = (bgData[i] + bgData[i + 1] + bgData[i + 2]) / 3;
+        const gain = Math.min(1.48, 245 / Math.max(115, bgAvg));
 
-        r = Math.min(255, r * gain);
-        g = Math.min(255, g * gain);
-        b = Math.min(255, b * gain);
+        // Blend 72% illumination-corrected + 28% original so small text never washes out!
+        r = Math.min(255, r * (0.28 + 0.72 * gain));
+        g = Math.min(255, g * (0.28 + 0.72 * gain));
+        b = Math.min(255, b * (0.28 + 0.72 * gain));
 
-        // Clean near-white paper background to crisp pure white, deepen dark text
         const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
         const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (lum > 198 && sat < 0.18) {
-          r = g = b = 255;
+
+        if (lum > 222 && sat < 0.13) {
+          r = g = b = 255; // Pure white paper background
+        } else if (lum < 125) {
+          // Deepen dark ink/text cleanly
+          r = Math.max(0, r * 0.86);
+          g = Math.max(0, g * 0.86);
+          b = Math.max(0, b * 0.86);
         } else {
-          r = Math.min(255, Math.max(0, (r - 128) * 1.18 + 132));
-          g = Math.min(255, Math.max(0, (g - 128) * 1.18 + 132));
-          b = Math.min(255, Math.max(0, (b - 128) * 1.18 + 132));
+          r = Math.min(255, Math.max(0, (r - 128) * 1.12 + 131));
+          g = Math.min(255, Math.max(0, (g - 128) * 1.12 + 131));
+          b = Math.min(255, Math.max(0, (b - 128) * 1.12 + 131));
         }
       } else if (filterType === "bw" && bgData) {
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        const bgLum = Math.max(85, 0.299 * bgData[i] + 0.587 * bgData[i + 1] + 0.114 * bgData[i + 2]);
-        const norm = (lum / bgLum) * 235;
-        const val = norm > threshold ? 255 : (norm < threshold - 45 ? 12 : Math.min(255, Math.max(0, (norm - (threshold - 45)) * 5.4)));
+        const bgLum = Math.max(95, 0.299 * bgData[i] + 0.587 * bgData[i + 1] + 0.114 * bgData[i + 2]);
+        const norm = (lum / bgLum) * 238;
+        const val = norm > threshold ? 255 : (norm < threshold - 50 ? 10 : Math.min(255, Math.max(0, (norm - (threshold - 50)) * 5.0)));
         r = g = b = val;
       } else if (filterType === "grayscale") {
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        r = g = b = Math.min(255, Math.max(0, (lum - 128) * 1.18 + 136));
+        r = g = b = Math.min(255, Math.max(0, (lum - 128) * 1.15 + 134));
       } else if (filterType === "sharp" && bgData) {
         const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        const bgLum = Math.max(90, 0.299 * bgData[i] + 0.587 * bgData[i + 1] + 0.114 * bgData[i + 2]);
+        const bgLum = Math.max(95, 0.299 * bgData[i] + 0.587 * bgData[i + 1] + 0.114 * bgData[i + 2]);
         const norm = (lum / bgLum) * 240;
-        r = g = b = norm > 180 ? 255 : norm * 0.65;
+        r = g = b = norm > 182 ? 255 : norm * 0.68;
       }
 
       if (fineTune) {
@@ -545,52 +929,11 @@ const ImageUtils = {
       d[i] = r; d[i + 1] = g; d[i + 2] = b;
     }
     ctx.putImageData(imgData, 0, 0);
-  },
 
-  // Perspective / 4-corner warp from srcImg using 4 normalized corners [{x,y},...] (TL, TR, BR, BL)
-  perspectiveWarp(srcImg, corners, outWidth, outHeight) {
-    const srcCanvas = document.createElement("canvas");
-    srcCanvas.width = srcImg.naturalWidth || srcImg.width;
-    srcCanvas.height = srcImg.naturalHeight || srcImg.height;
-    const sCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
-    sCtx.drawImage(srcImg, 0, 0);
-    const srcData = sCtx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
-    const sPix = srcData.data;
-    const sw = srcCanvas.width, sh = srcCanvas.height;
-
-    const dstCanvas = document.createElement("canvas");
-    dstCanvas.width = outWidth;
-    dstCanvas.height = outHeight;
-    const dCtx = dstCanvas.getContext("2d");
-    const dstData = dCtx.createImageData(outWidth, outHeight);
-    const dPix = dstData.data;
-
-    const p0 = { x: corners[0].x * sw, y: corners[0].y * sh };
-    const p1 = { x: corners[1].x * sw, y: corners[1].y * sh };
-    const p2 = { x: corners[2].x * sw, y: corners[2].y * sh };
-    const p3 = { x: corners[3].x * sw, y: corners[3].y * sh };
-
-    for (let y = 0; y < outHeight; y++) {
-      const v = y / (outHeight - 1 || 1);
-      const lx = p0.x + (p3.x - p0.x) * v;
-      const ly = p0.y + (p3.y - p0.y) * v;
-      const rx = p1.x + (p2.x - p1.x) * v;
-      const ry = p1.y + (p2.y - p1.y) * v;
-
-      for (let x = 0; x < outWidth; x++) {
-        const u = x / (outWidth - 1 || 1);
-        const sx = Math.min(sw - 1, Math.max(0, Math.round(lx + (rx - lx) * u)));
-        const sy = Math.min(sh - 1, Math.max(0, Math.round(ly + (ry - ly) * u)));
-        const sIdx = (sy * sw + sx) * 4;
-        const dIdx = (y * outWidth + x) * 4;
-        dPix[dIdx] = sPix[sIdx];
-        dPix[dIdx + 1] = sPix[sIdx + 1];
-        dPix[dIdx + 2] = sPix[sIdx + 2];
-        dPix[dIdx + 3] = sPix[sIdx + 3];
-      }
+    // Apply crisp text sharpening on Saaf / Colour / B&W scans!
+    if (filterType === "saaf" || filterType === "colour" || filterType === "sharp") {
+      this.sharpenCanvas(canvas, 0.52);
     }
-    dCtx.putImageData(dstData, 0, 0);
-    return dstCanvas;
   },
 
   // Smart client-side Background Remover (border-sampled flood fill + soft edge feathering)

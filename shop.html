@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Shop Dashboard — ScanSePrint</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Left Sidebar (100% Free Edition — No Billing/Paid Plans) -->
+    <!-- Left Sidebar (100% Free Edition) -->
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-header">
         <a href="index.html" class="brand-logo">
@@ -55,7 +56,7 @@
             <span class="font-bold text-xs" style="color:#15803D;">100% Free Edition</span>
             <span class="badge badge-green" style="font-size:10px;">Active</span>
           </div>
-          <div class="text-xs text-muted mt-1">All Pro tools unlocked free</div>
+          <div class="text-xs text-muted mt-1">Zero-config Live Sync ON</div>
         </div>
       </div>
     </aside>
@@ -73,6 +74,9 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <!-- Real-Time Cross-Device Connection Indicator -->
+          <span id="liveConnBadge" class="badge badge-orange" style="font-size:11px;white-space:nowrap;">🟡 Connecting...</span>
+
           <!-- Sound Test / Status Button -->
           <button class="btn btn-outline btn-xs" id="soundQuickBtn" onclick="testOrderAlertSound()" title="Test Notification Sound">🔊 Sound ON</button>
 
@@ -102,7 +106,7 @@
                 <div class="font-bold text-xs" id="menuShopName">My Shop</div>
                 <div class="text-xs text-muted" id="menuShopEmail"></div>
               </div>
-              <button class="dropdown-item" onclick="navigateTo('settings');closeAllDropdowns();">⚙️ Shop Settings &amp; Cloud Sync</button>
+              <button class="dropdown-item" onclick="navigateTo('settings');closeAllDropdowns();">⚙️ Shop Settings</button>
               <button class="dropdown-item" onclick="toggleOrderSound()">
                 <span>🔊 Order sound:</span>
                 <strong id="soundStatusLabel" style="margin-left:auto;color:var(--success);">ON</strong>
@@ -114,7 +118,7 @@
         </div>
       </header>
 
-      <!-- Live Incoming Order Alert Banner (flashes when new order arrives!) -->
+      <!-- Live Incoming Order Alert Banner -->
       <div id="liveOrderAlertBanner" class="hidden" style="background:#EA580C;color:#fff;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13.5px;">
         <span id="liveOrderAlertText">🔔 New Print Order Received!</span>
         <div class="flex gap-2">
