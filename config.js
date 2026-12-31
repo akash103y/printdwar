@@ -5,10 +5,252 @@
    v4.0 — 100% Free Edition — WhatsApp Support: +91 6377625255
    ========================================================================== */
 
+/* ==========================================================================
+   PRIVATE FIREBASE BACKEND CONFIG (100% Free Google Spark Plan)
+   Apne Firebase Console -> Project Settings -> Web App se 7 lines yahan paste karein.
+   Paste karte hi sabhi dukandaron ka data 100% PRIVATE & ENCRYPTED ho jayega!
+   ========================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  databaseURL: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
+
+const FirebaseBackend = {
+  app: null,
+  auth: null,
+  db: null,
+  _inited: false,
+
+  isConfigured() {
+    return Boolean(
+      FIREBASE_CONFIG &&
+      FIREBASE_CONFIG.apiKey &&
+      FIREBASE_CONFIG.databaseURL &&
+      typeof firebase !== "undefined"
+    );
+  },
+
+  init() {
+    if (!this.isConfigured()) return false;
+    if (this._inited) return true;
+    try {
+      this.app = firebase.apps && firebase.apps.length
+        ? firebase.apps[0]
+        : firebase.initializeApp(FIREBASE_CONFIG);
+      this.auth = firebase.auth();
+      this.db = firebase.database();
+      this._inited = true;
+      return true;
+    } catch (err) {
+      console.error("Firebase init error:", err);
+      return false;
+    }
+  },
+
+  waitForAuthUser(timeoutMs = 4500) {
+    if (!this.init()) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let done = false;
+      const timer = setTimeout(() => { if (!done) { done = true; resolve(this.auth.currentUser || null); } }, timeoutMs);
+      const unsub = this.auth.onAuthStateChanged((user) => {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          unsub();
+          resolve(user || null);
+        }
+      });
+    });
+  },
+
+  _friendlyError(err) {
+    const code = err?.code || "";
+    if (code === "auth/email-already-in-use") return "Is email se account pehle se bana hua hai. 'Sign in' karein.";
+    if (code === "auth/user-not-found" || code === "auth/invalid-credential") return "Email ya password galat hai. Dobara check karein.";
+    if (code === "auth/wrong-password") return "Galat password. Dobara check karein.";
+    if (code === "auth/weak-password") return "Password kam se kam 6 aksharon ka rakhein.";
+    if (code === "auth/invalid-email") return "Sahi email address dalein.";
+    return err?.message || "Authentication error. Dobara try karein.";
+  },
+
+  async registerShop({ name, email, phone, password }) {
+    if (!this.init()) return { ok: false, error: "Firebase configured nahi hai." };
+    try {
+      const cred = await this.auth.createUserWithEmailAndPassword(email, password);
+      const uid = cred.user.uid;
+      const freshShop = {
+        ...DEFAULT_EMPTY_SHOP,
+        id: uid,
+        name: (name || "").trim(),
+        owner: (name || "").trim(),
+        email: (email || "").trim().toLowerCase(),
+        phone: (phone || "").trim(),
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      await this.saveShopProfile(uid, freshShop);
+      return { ok: true, uid, shop: freshShop };
+    } catch (err) {
+      return { ok: false, error: this._friendlyError(err) };
+    }
+  },
+
+  async loginShop({ email, password }) {
+    if (!this.init()) return { ok: false, error: "Firebase configured nahi hai." };
+    try {
+      const cred = await this.auth.signInWithEmailAndPassword(email, password);
+      const uid = cred.user.uid;
+      let shop = await this.loadShopProfile(uid);
+      if (!shop) {
+        shop = { ...DEFAULT_EMPTY_SHOP, id: uid, email: (email || "").trim().toLowerCase(), name: (email || "").split("@")[0] };
+        await this.saveShopProfile(uid, shop);
+      }
+      return { ok: true, uid, shop };
+    } catch (err) {
+      return { ok: false, error: this._friendlyError(err) };
+    }
+  },
+
+  async resetPassword(email) {
+    if (!this.init()) return { ok: false, error: "Firebase configured nahi hai." };
+    try {
+      await this.auth.sendPasswordResetEmail(email);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: this._friendlyError(err) };
+    }
+  },
+
+  async logout() {
+    if (this.init() && this.auth) {
+      try { await this.auth.signOut(); } catch { /* ignore */ }
+    }
+  },
+
+  async saveShopProfile(uid, shopData) {
+    if (!this.init() || !uid) return false;
+    const clean = { ...DEFAULT_EMPTY_SHOP, ...shopData, id: uid, updatedAt: Date.now() };
+    const pub = {
+      name: clean.name || "Print Shop",
+      freeMode: Boolean(clean.freeMode),
+      rates: clean.rates || DEFAULT_EMPTY_SHOP.rates,
+      servicesLine: clean.servicesLine || DEFAULT_EMPTY_SHOP.servicesLine,
+      updatedAt: clean.updatedAt
+    };
+    await Promise.all([
+      this.db.ref(`shops/${uid}/profile`).set(clean),
+      this.db.ref(`publicShops/${uid}`).set(pub)
+    ]);
+    return true;
+  },
+
+  async loadShopProfile(uid) {
+    if (!this.init() || !uid) return null;
+    try {
+      const snap = await this.db.ref(`shops/${uid}/profile`).once("value");
+      return snap.val() || null;
+    } catch { return null; }
+  },
+
+  async fetchPublicShopInfo(shopId) {
+    if (!this.init() || !shopId) return null;
+    try {
+      const snap = await this.db.ref(`publicShops/${shopId}`).once("value");
+      return snap.val() || null;
+    } catch { return null; }
+  },
+
+  async submitCustomerOrder(shopId, order) {
+    if (!this.init() || !shopId || !order || !order.id) return false;
+    let payload = { ...order };
+    if (payload.previewDataUrl && payload.previewDataUrl.length > 420000) {
+      payload.previewDataUrl = await LiveRelay._compressPreview(payload.previewDataUrl);
+    }
+    const statusObj = {
+      id: order.id,
+      token: order.token,
+      status: order.status || "new",
+      updatedAt: Date.now()
+    };
+    await Promise.all([
+      this.db.ref(`shops/${shopId}/orders/${order.id}`).set(payload),
+      this.db.ref(`orderStatus/${shopId}/${order.id}`).set(statusObj)
+    ]);
+    return true;
+  },
+
+  async updateOrderStatus(uid, orderId, status, token) {
+    if (!this.init() || !uid || !orderId) return false;
+    const now = Date.now();
+    await Promise.all([
+      this.db.ref(`shops/${uid}/orders/${orderId}`).update({ status, updatedAt: now }),
+      this.db.ref(`orderStatus/${uid}/${orderId}`).set({ id: orderId, token: token || 0, status, updatedAt: now })
+    ]);
+    return true;
+  },
+
+  listenOrderStatus(shopId, orderId, cb) {
+    if (!this.init() || !shopId || !orderId) return () => {};
+    const ref = this.db.ref(`orderStatus/${shopId}/${orderId}`);
+    const handler = (snap) => {
+      const val = snap.val();
+      if (val && cb) cb(val);
+    };
+    ref.on("value", handler);
+    return () => ref.off("value", handler);
+  },
+
+  listenShopOrders(uid, { onOrder, onConnChange } = {}) {
+    if (!this.init() || !uid) return () => {};
+    const connRef = this.db.ref(".info/connected");
+    const connHandler = (snap) => {
+      if (onConnChange) onConnChange(snap.val() === true ? "online" : "connecting");
+    };
+    connRef.on("value", connHandler);
+
+    const ordersRef = this.db.ref(`shops/${uid}/orders`);
+    const addHandler = (snap) => { const v = snap.val(); if (v && onOrder) onOrder(v); };
+    const chgHandler = (snap) => { const v = snap.val(); if (v && onOrder) onOrder(v); };
+    ordersRef.on("child_added", addHandler);
+    ordersRef.on("child_changed", chgHandler);
+
+    return () => {
+      connRef.off("value", connHandler);
+      ordersRef.off("child_added", addHandler);
+      ordersRef.off("child_changed", chgHandler);
+    };
+  },
+
+  async cleanupExpiredOrders(uid, maxHours = 24) {
+    if (!this.init() || !uid) return 0;
+    const cutoff = Date.now() - Math.max(1, Number(maxHours) || 24) * 3600 * 1000;
+    try {
+      const snap = await this.db.ref(`shops/${uid}/orders`).once("value");
+      const all = snap.val() || {};
+      let removed = 0;
+      const tasks = [];
+      for (const [oid, ord] of Object.entries(all)) {
+        if (ord && ord.createdAt && ord.createdAt < cutoff) {
+          tasks.push(this.db.ref(`shops/${uid}/orders/${oid}`).remove());
+          tasks.push(this.db.ref(`orderStatus/${uid}/${oid}`).remove());
+          removed++;
+        }
+      }
+      await Promise.all(tasks);
+      return removed;
+    } catch { return 0; }
+  }
+};
+
 const APP_CONFIG = {
   brandName: "ScanSePrint",
   tagline: "100% Free QR Printing for Local Shops & Cyber Cafes",
-  version: "9.0.0-CloudSync-Pro",
+  version: "10.0.0-PrivateFirebase-Pro",
   supportWhatsApp: "916377625255",
   supportPhoneDisplay: "6377625255",
   // Optional private Firebase Realtime Database URL (built-in Live Relay works without it!)
@@ -561,7 +803,7 @@ const Store = {
   getSession() {
     try {
       const sess = JSON.parse(localStorage.getItem(STORAGE_KEYS.SESSION) || "null");
-      if (sess && sess.email) {
+      if (sess && sess.email && !sess.firebaseUid && !FirebaseBackend.isConfigured()) {
         const unifiedId = deriveShopIdFromEmail(sess.email);
         if (sess.shopId !== unifiedId) {
           // Migrate old random shopId data to unified email-derived shopId!
@@ -637,10 +879,21 @@ const Store = {
 
   logout() {
     localStorage.removeItem(STORAGE_KEYS.SESSION);
+    if (FirebaseBackend.isConfigured()) FirebaseBackend.logout();
   },
 
   async registerAccountAsync({ name, email, phone, password }) {
     const cleanEmail = (email || "").trim().toLowerCase();
+    // PRIVATE FIREBASE MODE (100% isolated per shopkeeper)
+    if (FirebaseBackend.isConfigured()) {
+      const fb = await FirebaseBackend.registerShop({ name, email: cleanEmail, phone, password });
+      if (!fb.ok) return fb;
+      localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + fb.uid, JSON.stringify(fb.shop));
+      localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + fb.uid, JSON.stringify([]));
+      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ shopId: fb.uid, email: cleanEmail, name: fb.shop.name, firebaseUid: fb.uid, loggedInAt: Date.now() }));
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, fb.uid);
+      return { ok: true, account: { shopId: fb.uid, email: cleanEmail, name: fb.shop.name }, fromCloud: true };
+    }
     const shopId = deriveShopIdFromEmail(cleanEmail);
     const accounts = this.getAccounts();
 
@@ -686,6 +939,15 @@ const Store = {
 
   async loginAccountAsync({ email, password }) {
     const cleanEmail = (email || "").trim().toLowerCase();
+    // PRIVATE FIREBASE MODE (100% isolated per shopkeeper)
+    if (FirebaseBackend.isConfigured()) {
+      const fb = await FirebaseBackend.loginShop({ email: cleanEmail, password });
+      if (!fb.ok) return fb;
+      localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + fb.uid, JSON.stringify(fb.shop));
+      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ shopId: fb.uid, email: cleanEmail, name: fb.shop.name || cleanEmail.split("@")[0], firebaseUid: fb.uid, loggedInAt: Date.now() }));
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, fb.uid);
+      return { ok: true, account: { shopId: fb.uid, email: cleanEmail, name: fb.shop.name }, fromCloud: true };
+    }
     const shopId = deriveShopIdFromEmail(cleanEmail);
     const pwHash = await hashPassword(cleanEmail, password);
     const accounts = this.getAccounts();
@@ -802,7 +1064,11 @@ const Store = {
     // Sync updated shop settings to cloud so PC, Chrome & JioBrowser stay identical!
     const sess = this.getSession();
     if (sess && sess.shopId === id) {
-      this.syncCurrentAccountToCloud().catch(() => {});
+      if (FirebaseBackend.isConfigured()) {
+        FirebaseBackend.saveShopProfile(id, updated).catch(() => {});
+      } else {
+        this.syncCurrentAccountToCloud().catch(() => {});
+      }
     }
     return updated;
   },
@@ -935,7 +1201,20 @@ const Store = {
     this.addNotification(`New print order #${nextToken}: ${newOrder.fileName}`, id);
     this.broadcast("NEW_ORDER", { shopId: id, order: newOrder });
 
-    // 1. Instant Zero-Config Live Relay (works across separate phones & Chrome <-> Samsung Internet!)
+    // 1. PRIVATE FIREBASE MODE (Zero-leak direct write — skips public relay completely!)
+    if (FirebaseBackend.isConfigured()) {
+      try {
+        await FirebaseBackend.submitCustomerOrder(id, newOrder);
+        newOrder._relaySent = true;
+        return newOrder;
+      } catch (err) {
+        console.error("Private Firebase order submit failed:", err);
+        newOrder._relaySent = false;
+        return newOrder;
+      }
+    }
+
+    // 2. Fallback Zero-Config Live Relay (only when Firebase is not configured)
     const relaySent = await LiveRelay.publishOrder(id, newOrder);
     newOrder._relaySent = relaySent;
 
@@ -966,6 +1245,10 @@ const Store = {
       this.broadcast("ORDER_STATUS_CHANGED", { shopId: id, id: orderId, status: newStatus, token: orders[idx].token });
 
       if (!fromRemote) {
+        if (FirebaseBackend.isConfigured()) {
+          FirebaseBackend.updateOrderStatus(id, orderId, newStatus, orders[idx].token).catch(() => {});
+          return orders[idx];
+        }
         LiveRelay.publishStatus(id, orderId, newStatus, orders[idx].token);
         const dbUrl = this.getCloudDbUrl(id);
         if (dbUrl) {

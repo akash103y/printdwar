@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign in to your shop — PrintDwar</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 </head>
 <body>
@@ -93,6 +96,9 @@
         </div>
 
         <button type="submit" id="authSubmitBtn" class="btn btn-primary w-full btn-lg">Sign in</button>
+        <div id="forgotPwWrap" class="text-center mt-2">
+          <button type="button" class="btn btn-ghost btn-xs" onclick="handleForgotPassword()">Forgot password?</button>
+        </div>
       </form>
 
       <p class="text-xs text-muted text-center mt-3" style="margin-bottom:0;">
@@ -117,6 +123,8 @@
       document.getElementById("tabSignup").classList.toggle("active", mode === "signup");
       document.getElementById("tabSignin").classList.toggle("active", mode === "signin");
       document.getElementById("signupOnlyFields").classList.toggle("hidden", mode !== "signup");
+      const fpw = document.getElementById("forgotPwWrap");
+      if (fpw) fpw.classList.toggle("hidden", mode === "signup");
       document.getElementById("authName").required = (mode === "signup");
       document.getElementById("authTitle").textContent = mode === "signup" ? "Create your free shop account" : "Sign in to your shop";
       document.getElementById("authSubtitle").textContent = mode === "signup"
@@ -129,6 +137,17 @@
       const box = document.getElementById("authErrorBox");
       box.textContent = msg;
       box.classList.remove("hidden");
+    }
+
+    async function handleForgotPassword() {
+      const email = document.getElementById("authEmail").value.trim();
+      if (!email) return showAuthError("Password reset ke liye pehle apna registered email dalein.");
+      if (!FirebaseBackend.isConfigured()) {
+        return showAuthError("Password reset email ke liye config.js mein Firebase setup karein.");
+      }
+      const res = await FirebaseBackend.resetPassword(email);
+      if (res.ok) showToast("Password reset link aapke email par bhej diya gaya hai!", "success");
+      else showAuthError(res.error);
     }
 
     async function handleAuthSubmit(e) {

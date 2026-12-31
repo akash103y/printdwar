@@ -95,6 +95,43 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // PRIVATE FIREBASE MODE (100% isolated real-time orders + auto-delete 24h)
+  if (FirebaseBackend.isConfigured()) {
+    FirebaseBackend.waitForAuthUser().then((user) => {
+      if (!user) {
+        Store.logout();
+        location.replace("login.html");
+        return;
+      }
+      const uid = user.uid;
+      FirebaseBackend.loadShopProfile(uid).then((prof) => {
+        if (prof) {
+          localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + uid, JSON.stringify({ ...DEFAULT_EMPTY_SHOP, ...prof, id: uid }));
+          updateHeaderShopInfo();
+          if (currentView === "settings" || currentView === "dashboard" || currentView === "qr") renderCurrentView();
+        }
+      });
+      FirebaseBackend.cleanupExpiredOrders(uid, Store.getShop(uid).autoDeleteHours || 24);
+      FirebaseBackend.listenShopOrders(uid, {
+        onConnChange: (st) => {
+          const b = document.getElementById("liveConnBadge");
+          if (!b) return;
+          if (st === "online") { b.className = "badge badge-green"; b.textContent = "🔒 Private Live"; }
+          else { b.className = "badge badge-orange"; b.textContent = "🟡 Connecting..."; }
+        },
+        onOrder: (remoteOrder) => {
+          if (!remoteOrder || !remoteOrder.id) return;
+          const res = Store.upsertRemoteOrder(remoteOrder, uid);
+          if (res.isNew && !knownOrderIds.has(res.order.id)) {
+            knownOrderIds.add(res.order.id);
+            if (res.order.status === "new") handleIncomingOrderAlert(res.order);
+          }
+          updateBadgesAndNotifs();
+          if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
+        }
+      });
+    });
+  } else {
   // Zero-Config Built-In Live Relay (works across Chrome <-> Samsung Internet & Phone <-> PC!)
   LiveRelay.connect(session.shopId, "shop", {
     onConnChange: (st) => {
@@ -126,9 +163,10 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
   });
+  }
 
   // Sync existing local account/profile to cloud & pull latest updates from other devices
-  Store.pullCloudProfileIfNewer().then((updated) => {
+  if (!FirebaseBackend.isConfigured()) Store.pullCloudProfileIfNewer().then((updated) => {
     if (updated) {
       updateHeaderShopInfo();
       if (currentView === "settings" || currentView === "dashboard" || currentView === "qr") renderCurrentView();

@@ -67,6 +67,23 @@ const CustomerApp = {
       }
     });
 
+    // PRIVATE FIREBASE MODE (Zero-leak customer submission + public storefront info)
+    if (FirebaseBackend.isConfigured()) {
+      const b = document.getElementById("custLiveBadge");
+      if (b) { b.className = "badge badge-green"; b.textContent = "🔒 Private Live"; }
+      FirebaseBackend.fetchPublicShopInfo(this.state.shopId).then((pub) => {
+        if (pub) {
+          if (pub.name) document.getElementById("custShopName").textContent = pub.name;
+          const localShop = Store.getShop(this.state.shopId);
+          localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + this.state.shopId, JSON.stringify({
+            ...localShop,
+            name: pub.name || localShop.name,
+            freeMode: pub.freeMode !== undefined ? pub.freeMode : localShop.freeMode,
+            rates: pub.rates || localShop.rates
+          }));
+        }
+      });
+    } else {
     // Zero-Config Built-In Live Relay so orders reach Shop Owner across any phone/browser!
     LiveRelay.connect(this.state.shopId, "customer", {
       onConnChange: (st) => {
@@ -85,6 +102,7 @@ const CustomerApp = {
         }
       }
     });
+    }
 
     this.initCropCanvasListeners();
     this.render();
@@ -1079,6 +1097,16 @@ const CustomerApp = {
     this.state.mode = "sent";
     this.render();
     showToast(`Order #${order.token} shop counter par bhej diya gaya!`, "success");
+
+    if (FirebaseBackend.isConfigured()) {
+      if (this._fbStatusUnsub) { try { this._fbStatusUnsub(); } catch {} }
+      this._fbStatusUnsub = FirebaseBackend.listenOrderStatus(this.state.shopId, order.id, (stObj) => {
+        if (stObj && stObj.status) {
+          Store.updateOrderStatus(order.id, stObj.status, this.state.shopId, true);
+          if (this.state.mode === "sent" && this.state.activeOrderId === order.id) this.render();
+        }
+      });
+    }
 
     // Start live cloud status polling if cloud DB is configured
     if (Store.getCloudDbUrl(this.state.shopId) && !this.state.statusPollTimer) {
