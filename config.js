@@ -11,13 +11,13 @@
    Paste karte hi sabhi dukandaron ka data 100% PRIVATE & ENCRYPTED ho jayega!
    ========================================================================== */
 const FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  databaseURL: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyB6ANzzdq7EHuden0LMKbylAb2xm10V8Fc",
+  authDomain: "printdwar-90630.firebaseapp.com",
+  databaseURL: "https://printdwar-90630-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "printdwar-90630",
+  storageBucket: "printdwar-90630.firebasestorage.app",
+  messagingSenderId: "989806297821",
+  appId: "1:989806297821:web:7f04e015330d5770da5134"
 };
 
 const FirebaseBackend = {
