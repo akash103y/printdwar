@@ -5,21 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Shop Dashboard — ScanSePrint</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Lightweight CDNs for QR Code & PDF export (graceful Canvas fallback if offline) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Left Sidebar -->
+    <!-- Left Sidebar (100% Free Edition — No Billing/Paid Plans) -->
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-header">
         <a href="index.html" class="brand-logo">
           <span class="brand-icon">🖨️</span>
           <span>ScanSePrint</span>
         </a>
-        <button class="btn btn-ghost btn-icon mobile-only" onclick="toggleSidebar()" style="display:none;" id="closeSidebarBtn">✕</button>
+        <button class="btn btn-ghost btn-icon" onclick="toggleSidebar()" id="closeSidebarBtn">✕</button>
       </div>
 
       <nav class="sidebar-nav">
@@ -39,34 +38,24 @@
         <button class="nav-item" data-view="qr" onclick="navigateTo('qr')">
           <span>📱</span><span>Shop QR Code</span>
         </button>
-        <button class="nav-item" data-view="billing" onclick="navigateTo('billing')">
-          <span>💳</span><span>Plan &amp; Billing</span>
-        </button>
         <button class="nav-item" data-view="settings" onclick="navigateTo('settings')">
           <span>⚙️</span><span>Shop Settings</span>
         </button>
         <button class="nav-item" data-view="guides" onclick="navigateTo('guides')">
           <span>📘</span><span>Guides</span>
         </button>
-        <button class="nav-item" data-view="topshops" onclick="navigateTo('topshops')">
-          <span>🏆</span><span>Top Shops</span>
-        </button>
       </nav>
 
       <div class="sidebar-footer">
-        <button class="nav-item" style="padding:6px 8px;" onclick="showToast('Thanks for rating ScanSePrint 5★!','success')">
-          <span>⭐</span><span>Rate ScanSePrint</span>
-        </button>
-        <a href="https://wa.me/919876543210" target="_blank" class="nav-item" style="padding:6px 8px;color:#15803D;">
-          <span>💬</span><span>WhatsApp Support</span>
+        <a href="https://wa.me/916377625255" target="_blank" class="nav-item" style="padding:7px 8px;color:#15803D;font-weight:700;">
+          <span>💬</span><span>WhatsApp: 6377625255</span>
         </a>
-        <div class="trial-box">
+        <div class="trial-box" style="background:#F0FDF4;border-color:#BBF7D0;">
           <div class="flex justify-between items-center">
-            <span class="font-bold text-xs">Free trial</span>
-            <span class="badge badge-orange" style="font-size:10px;">22 hours left</span>
+            <span class="font-bold text-xs" style="color:#15803D;">100% Free Edition</span>
+            <span class="badge badge-green" style="font-size:10px;">Active</span>
           </div>
-          <div class="text-xs text-muted mt-1">All pro tools unlocked</div>
-          <button class="btn btn-primary btn-xs w-full mt-2" onclick="navigateTo('billing')">Choose a plan</button>
+          <div class="text-xs text-muted mt-1">All Pro tools unlocked free</div>
         </div>
       </div>
     </aside>
@@ -79,13 +68,13 @@
           <button class="btn btn-outline btn-icon" id="openSidebarBtn" onclick="toggleSidebar()" title="Menu">☰</button>
           <div>
             <div id="topbarTitle" class="font-bold" style="font-size:16px;line-height:1.1;">Dashboard</div>
-            <div id="topbarSub" class="text-xs text-muted">Wed, 30 Dec</div>
+            <div id="topbarSub" class="text-xs text-muted"></div>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
-          <!-- Language Toggle -->
-          <button class="btn btn-outline btn-xs" id="langToggleBtn" onclick="toggleLanguage()">EN / हिं</button>
+          <!-- Sound Test / Status Button -->
+          <button class="btn btn-outline btn-xs" id="soundQuickBtn" onclick="testOrderAlertSound()" title="Test Notification Sound">🔊 Sound ON</button>
 
           <!-- Notification Bell -->
           <div class="dropdown">
@@ -105,31 +94,33 @@
           <!-- Profile Menu -->
           <div class="dropdown">
             <button class="btn btn-outline btn-sm" onclick="toggleDropdown('profileMenu')">
-              <span id="shopAvatarInitial" style="width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">A</span>
-              <span id="topbarShopName" class="text-xs font-bold">Akash yadav</span>
+              <span id="shopAvatarInitial" style="width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">S</span>
+              <span id="topbarShopName" class="text-xs font-bold">My Shop</span>
             </button>
             <div id="profileMenu" class="dropdown-menu hidden">
               <div style="padding:6px 10px;border-bottom:1px solid var(--border);margin-bottom:4px;">
-                <div class="font-bold text-xs" id="menuShopName">Akash yadav</div>
-                <div class="text-xs text-muted">Shop Owner</div>
+                <div class="font-bold text-xs" id="menuShopName">My Shop</div>
+                <div class="text-xs text-muted" id="menuShopEmail"></div>
               </div>
-              <button class="dropdown-item" onclick="navigateTo('settings');closeAllDropdowns();">⚙️ Shop Settings</button>
-              <button class="dropdown-item" onclick="navigateTo('billing');closeAllDropdowns();">💳 Plans &amp; Billing</button>
+              <button class="dropdown-item" onclick="navigateTo('settings');closeAllDropdowns();">⚙️ Shop Settings &amp; Cloud Sync</button>
               <button class="dropdown-item" onclick="toggleOrderSound()">
                 <span>🔊 Order sound:</span>
                 <strong id="soundStatusLabel" style="margin-left:auto;color:var(--success);">ON</strong>
               </button>
-              <a href="customer.html" target="_blank" class="dropdown-item">📱 Open Customer Page</a>
-              <button class="dropdown-item" style="color:var(--danger);" onclick="location.href='login.html'">🚪 Log out</button>
+              <button class="dropdown-item" onclick="openCustomerLink();closeAllDropdowns();">📱 Open Customer QR Page</button>
+              <button class="dropdown-item" style="color:var(--danger);" onclick="logoutShop()">🚪 Log out</button>
             </div>
           </div>
         </div>
       </header>
 
-      <!-- Auto Print Banner -->
-      <div class="topbar-banner">
-        <span>⚡ Set up automatic printing on your counter PC</span>
-        <button class="btn btn-soft btn-xs" onclick="navigateTo('guides')">Setup Guide →</button>
+      <!-- Live Incoming Order Alert Banner (flashes when new order arrives!) -->
+      <div id="liveOrderAlertBanner" class="hidden" style="background:#EA580C;color:#fff;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:13.5px;">
+        <span id="liveOrderAlertText">🔔 New Print Order Received!</span>
+        <div class="flex gap-2">
+          <button class="btn btn-dark btn-xs" onclick="dismissAlertBanner();orderFilter='new';navigateTo('orders')">View Order →</button>
+          <button class="btn btn-ghost btn-xs" style="color:#fff;" onclick="dismissAlertBanner()">✕</button>
+        </div>
       </div>
 
       <!-- Dynamic SPA View Container -->
@@ -142,12 +133,12 @@
     <div class="drawer-panel" id="orderDrawerBody"></div>
   </div>
 
-  <!-- Universal Modal Container (Print Modal, Confirm Modal, Crop Modal, Color Picker, Calculators) -->
+  <!-- Universal Modal Container -->
   <div id="modalBackdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal()">
     <div id="modalBox" class="modal-box"></div>
   </div>
 
-  <!-- Hidden Print Surface for Clean 100% A4 Printing -->
+  <!-- Hidden Print Surface -->
   <div id="printSurface" class="hidden"></div>
 
   <script src="config.js"></script>

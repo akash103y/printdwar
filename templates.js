@@ -1,8 +1,8 @@
 /* ==========================================================================
-   ScanSePrint / PrintDwar Pro — Ready Templates Engine (js/templates.js)
-   Marriage Biodata (6 themes), Resume/CV (3 themes), Application Letters,
-   Invitation/Shaadi/Condolence Cards, Project Front Page, Shop Notice,
-   Rate List Maker & Print Price Calculator.
+   ScanSePrint / PrintDwar Pro — Ready Templates Engine (templates.js)
+   v3.0 Free Pro: Blank default fields for new shopkeepers (with optional
+   "Fill example" button) — Marriage Biodata, Resume/CV, Application Letters,
+   Invitation Cards, Notices, Rate List & Print Price Calculator.
    ========================================================================== */
 
 const BIODATA_THEMES = [
@@ -24,8 +24,8 @@ const ReadyTemplates = {
   renderHub(el) {
     const cards = [
       { id: "biodata", icon: "💍", title: "Marriage Biodata", desc: "6 designs, with photo. Hindi or English.", meta: "A4 · Hindi · English" },
-      { id: "resume", icon: "📄", title: "Resume / CV", desc: "A clean one-page resume for jobs, in English or Hindi. Education as a table, photo optional.", meta: "A4 · Hindi · English" },
-      { id: "letters", icon: "✉️", title: "Application Letters", desc: "Ready formats: school/college leave, bank, TC, electricity, ration card & complaints.", meta: "A4 · Hindi · English" },
+      { id: "resume", icon: "📄", title: "Resume / CV", desc: "Clean one-page resume for jobs, in English or Hindi. Education as a table, photo optional.", meta: "A4 · Hindi · English" },
+      { id: "letters", icon: "✉️", title: "Application Letters", desc: "Ready formats: school/college leave, bank, TC, electricity & complaints.", meta: "A4 · Hindi · English" },
       { id: "card", icon: "💌", title: "Shaadi / Invitation / Condolence Card", desc: "Wedding, engagement, birthday, griha pravesh or Shraddhanjali card.", meta: "A4 / A5 · Hindi · English" },
       { id: "notice", icon: "🏫", title: "Project Front Page & Shop Notice", desc: "Cover page for school/college projects or big bold counter notice poster.", meta: "A4 · Hindi · English" }
     ];
@@ -34,7 +34,7 @@ const ReadyTemplates = {
         <div>
           <button class="btn btn-outline btn-xs mb-2" onclick="navigateTo('tools')">← Back to Tools</button>
           <h2 style="margin:0;font-size:22px;font-weight:800;">Ready Templates</h2>
-          <p class="text-xs text-muted" style="margin:2px 0 0;">Customer details in minutes — pick a design, fill a form, and print or save A4 PDF.</p>
+          <p class="text-xs text-muted" style="margin:2px 0 0;">Customer details in minutes — pick a design, fill the blank form, and print or save A4 PDF.</p>
         </div>
       </div>
       <div class="grid-3">
@@ -56,7 +56,7 @@ const ReadyTemplates = {
   },
 
   /* ========================================================================
-     1. MARRIAGE BIODATA MAKER (Matches Video 1 07:00 - 07:15)
+     1. MARRIAGE BIODATA MAKER (Blank by default)
      ======================================================================== */
   biodata: {
     theme: "classic",
@@ -64,22 +64,22 @@ const ReadyTemplates = {
     topLine: "॥ श्री गणेशाय नमः ॥",
     heading: "Biodata",
     photo: "",
-    name: "Rohit Sharma",
-    dob: "12 March 1998",
-    tob: "7:30 AM",
-    pob: "Jaipur, Rajasthan",
-    height: "5' 9\"",
-    complexion: "Fair",
-    education: "B.Tech (Computer Science), RTU Kota",
-    occupation: "Software Engineer, TCS Jaipur",
-    income: "₹12 LPA",
-    caste: "Brahmin (Gaur)",
-    gotra: "Bharadwaj",
-    father: "Shri Ramesh Sharma (Govt. Teacher)",
-    mother: "Smt. Sunita Sharma (Homemaker)",
-    siblings: "1 Younger Sister (Unmarried)",
-    address: "124, Shastri Nagar, Jaipur, Rajasthan",
-    mobile: "+91 98XXXXXXXX"
+    name: "",
+    dob: "",
+    tob: "",
+    pob: "",
+    height: "",
+    complexion: "",
+    education: "",
+    occupation: "",
+    income: "",
+    caste: "",
+    gotra: "",
+    father: "",
+    mother: "",
+    siblings: "",
+    address: "",
+    mobile: ""
   },
 
   renderBiodata(el) {
@@ -93,14 +93,13 @@ const ReadyTemplates = {
         </div>
         <div class="flex gap-2" style="flex-wrap:wrap;">
           <button class="btn btn-outline btn-xs" onclick="ReadyTemplates.fillBiodataExample()">Fill example</button>
-          <button class="btn btn-outline btn-xs" onclick="ReadyTemplates.clearBiodata()">Start again</button>
+          <button class="btn btn-outline btn-xs" onclick="ReadyTemplates.clearBiodata()">Clear all</button>
           <button class="btn btn-outline btn-xs" onclick="ReadyTemplates.downloadDoc('biodataPaper','marriage-biodata','jpg')">Download JPG</button>
           <button class="btn btn-primary btn-xs" onclick="printElement('biodataPaper')">🖨️ Print / Save PDF</button>
         </div>
       </div>
 
       <div class="template-builder">
-        <!-- Form Column -->
         <div class="card card-pad">
           <label class="form-label">DESIGN (6 THEMES)</label>
           <div class="grid-3 mb-3" style="gap:8px;">
@@ -130,32 +129,31 @@ const ReadyTemplates = {
 
           <div class="font-bold text-xs text-muted mb-2 mt-2">PERSONAL DETAILS</div>
           <div class="grid-2">
-            <div class="form-group"><label class="form-label">Name</label><input class="form-control" value="${b.name}" oninput="ReadyTemplates.updateBio('name',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Date of Birth</label><input class="form-control" value="${b.dob}" oninput="ReadyTemplates.updateBio('dob',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Time of Birth</label><input class="form-control" value="${b.tob}" oninput="ReadyTemplates.updateBio('tob',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Place of Birth</label><input class="form-control" value="${b.pob}" oninput="ReadyTemplates.updateBio('pob',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Height</label><input class="form-control" value="${b.height}" oninput="ReadyTemplates.updateBio('height',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Complexion</label><input class="form-control" value="${b.complexion}" oninput="ReadyTemplates.updateBio('complexion',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Caste / Religion</label><input class="form-control" value="${b.caste}" oninput="ReadyTemplates.updateBio('caste',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Gotra</label><input class="form-control" value="${b.gotra}" oninput="ReadyTemplates.updateBio('gotra',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Name</label><input class="form-control" placeholder="Full Name" value="${b.name}" oninput="ReadyTemplates.updateBio('name',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Date of Birth</label><input class="form-control" placeholder="DD Month YYYY" value="${b.dob}" oninput="ReadyTemplates.updateBio('dob',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Time of Birth</label><input class="form-control" placeholder="e.g. 7:30 AM" value="${b.tob}" oninput="ReadyTemplates.updateBio('tob',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Place of Birth</label><input class="form-control" placeholder="City, State" value="${b.pob}" oninput="ReadyTemplates.updateBio('pob',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Height</label><input class="form-control" placeholder="e.g. 5' 8&quot;" value="${b.height}" oninput="ReadyTemplates.updateBio('height',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Complexion</label><input class="form-control" placeholder="Fair / Wheatish" value="${b.complexion}" oninput="ReadyTemplates.updateBio('complexion',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Caste / Religion</label><input class="form-control" placeholder="Caste / Religion" value="${b.caste}" oninput="ReadyTemplates.updateBio('caste',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Gotra</label><input class="form-control" placeholder="Gotra" value="${b.gotra}" oninput="ReadyTemplates.updateBio('gotra',this.value)" /></div>
           </div>
-          <div class="form-group"><label class="form-label">Education</label><input class="form-control" value="${b.education}" oninput="ReadyTemplates.updateBio('education',this.value)" /></div>
+          <div class="form-group"><label class="form-label">Education</label><input class="form-control" placeholder="Degree, College/University" value="${b.education}" oninput="ReadyTemplates.updateBio('education',this.value)" /></div>
           <div class="grid-2">
-            <div class="form-group"><label class="form-label">Occupation</label><input class="form-control" value="${b.occupation}" oninput="ReadyTemplates.updateBio('occupation',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Income</label><input class="form-control" value="${b.income}" oninput="ReadyTemplates.updateBio('income',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Occupation</label><input class="form-control" placeholder="Job / Business" value="${b.occupation}" oninput="ReadyTemplates.updateBio('occupation',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Income</label><input class="form-control" placeholder="Annual Income" value="${b.income}" oninput="ReadyTemplates.updateBio('income',this.value)" /></div>
           </div>
 
           <div class="font-bold text-xs text-muted mb-2 mt-2">FAMILY &amp; CONTACT</div>
-          <div class="form-group"><label class="form-label">Father's Name &amp; Occupation</label><input class="form-control" value="${b.father}" oninput="ReadyTemplates.updateBio('father',this.value)" /></div>
-          <div class="form-group"><label class="form-label">Mother's Name &amp; Occupation</label><input class="form-control" value="${b.mother}" oninput="ReadyTemplates.updateBio('mother',this.value)" /></div>
-          <div class="form-group"><label class="form-label">Siblings</label><input class="form-control" value="${b.siblings}" oninput="ReadyTemplates.updateBio('siblings',this.value)" /></div>
+          <div class="form-group"><label class="form-label">Father's Name &amp; Occupation</label><input class="form-control" placeholder="Father's Name" value="${b.father}" oninput="ReadyTemplates.updateBio('father',this.value)" /></div>
+          <div class="form-group"><label class="form-label">Mother's Name &amp; Occupation</label><input class="form-control" placeholder="Mother's Name" value="${b.mother}" oninput="ReadyTemplates.updateBio('mother',this.value)" /></div>
+          <div class="form-group"><label class="form-label">Siblings</label><input class="form-control" placeholder="Brothers / Sisters" value="${b.siblings}" oninput="ReadyTemplates.updateBio('siblings',this.value)" /></div>
           <div class="grid-2">
-            <div class="form-group"><label class="form-label">Address</label><input class="form-control" value="${b.address}" oninput="ReadyTemplates.updateBio('address',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Mobile</label><input class="form-control" value="${b.mobile}" oninput="ReadyTemplates.updateBio('mobile',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Address</label><input class="form-control" placeholder="Full Address" value="${b.address}" oninput="ReadyTemplates.updateBio('address',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Mobile</label><input class="form-control" placeholder="Contact Number" value="${b.mobile}" oninput="ReadyTemplates.updateBio('mobile',this.value)" /></div>
           </div>
         </div>
 
-        <!-- Live A4 Preview -->
         <div class="template-preview-wrap">
           <div id="biodataPaper" class="doc-a4-preview" style="background:${t.bg};border:6px double ${t.border};padding:24px;">
             ${this.buildBiodataHTML()}
@@ -172,7 +170,7 @@ const ReadyTemplates = {
     const row = (lbl, val) => val ? `<tr><td style="padding:3px 8px 3px 0;font-weight:700;color:#52525B;width:36%;vertical-align:top;">${lbl}</td><td style="padding:3px 0;">: ${val}</td></tr>` : "";
     return `
       <div style="text-align:center;color:${t.header};font-weight:700;font-size:12px;">${b.topLine}</div>
-      <div style="text-align:center;font-size:20px;font-weight:800;color:${t.header};margin:2px 0 12px;letter-spacing:0.06em;border-bottom:2px solid ${t.accent};padding-bottom:6px;">${b.heading.toUpperCase()}</div>
+      <div style="text-align:center;font-size:20px;font-weight:800;color:${t.header};margin:2px 0 12px;letter-spacing:0.06em;border-bottom:2px solid ${t.accent};padding-bottom:6px;">${(b.heading || "BIODATA").toUpperCase()}</div>
       <div style="display:flex;justify-content:space-between;gap:14px;align-items:flex-start;">
         <div style="flex:1;">
           <div style="font-weight:800;color:${t.accent};font-size:12px;margin-bottom:4px;text-transform:uppercase;">${hi ? "व्यक्तिगत विवरण" : "Personal Details"}</div>
@@ -219,34 +217,33 @@ const ReadyTemplates = {
     r.readAsDataURL(f);
   },
   fillBiodataExample() {
-    Object.assign(this.biodata, { name: "Rohit Sharma", dob: "12 March 1998", tob: "7:30 AM", pob: "Jaipur, Rajasthan", height: "5' 9\"", complexion: "Fair", education: "B.Tech (CS), RTU Kota", occupation: "Software Engineer", income: "₹12 LPA", caste: "Brahmin", gotra: "Bharadwaj", father: "Shri Ramesh Sharma", mother: "Smt. Sunita Sharma", siblings: "1 Younger Sister", address: "Shastri Nagar, Jaipur", mobile: "98XXXXXXXX" });
+    Object.assign(this.biodata, { name: "Sample Name", dob: "12 March 1998", tob: "7:30 AM", pob: "Jaipur, Rajasthan", height: "5' 9\"", complexion: "Fair", education: "B.Tech (CS)", occupation: "Software Engineer", income: "₹10 LPA", caste: "General", gotra: "Bharadwaj", father: "Father Name (Govt. Service)", mother: "Mother Name (Homemaker)", siblings: "1 Younger Sister", address: "Jaipur, Rajasthan", mobile: "98XXXXXXXX" });
     this.renderBiodata(document.getElementById("mainContent"));
   },
   clearBiodata() {
-    if (!confirm("Clear this biodata and start a new one?")) return;
     ["name","dob","tob","pob","height","complexion","education","occupation","income","caste","gotra","father","mother","siblings","address","mobile"].forEach(k => this.biodata[k] = "");
     this.biodata.photo = "";
     this.renderBiodata(document.getElementById("mainContent"));
   },
 
   /* ========================================================================
-     2. RESUME / CV MAKER (Matches Video 1 07:19 - 07:26)
+     2. RESUME / CV MAKER (Blank by default)
      ======================================================================== */
   resume: {
     theme: "classic",
     lang: "en",
     photo: "",
-    name: "Rohit Kumar",
-    title: "Computer Operator / Data Entry",
-    mobile: "98XXXXXXX21",
-    email: "rohit.kumar@example.com",
-    address: "Ward 7, Sikar, Rajasthan",
-    objective: "To work as a computer operator in a reputed organisation where I can use my typing and computer skills and keep learning.",
-    education: "10th | RBSE | 2016 | 68%\n12th (Commerce) | RBSE | 2018 | 72%\nB.Com | University of Rajasthan | 2021 | 61%\nRS-CIT | VMOU | 2019 | A grade",
-    experience: "Data entry operator, Shree Enterprises, Sikar (2021 – 2024)\nBilling and GST invoices on Tally, 2 years",
-    skills: "Hindi & English typing (35 wpm)\nMS Word, Excel, PowerPoint\nTally Prime, GST billing\nInternet, email, online forms",
-    languages: "Hindi, English, Rajasthani",
-    personal: "Father's name: Mr. Mahesh Kumar\nDate of birth: 05 Aug 2000\nGender: Male\nMarital status: Unmarried\nNationality: Indian",
+    name: "",
+    title: "",
+    mobile: "",
+    email: "",
+    address: "",
+    objective: "",
+    education: "",
+    experience: "",
+    skills: "",
+    languages: "",
+    personal: "",
     declaration: "I hereby declare that the information given above is true to the best of my knowledge and belief."
   },
 
@@ -258,7 +255,9 @@ const ReadyTemplates = {
           <button class="btn btn-outline btn-xs" onclick="navigateTo('tools','templates')">← Templates</button>
           <h2 style="margin:0;font-size:19px;font-weight:800;">Resume / CV Maker</h2>
         </div>
-        <div class="flex gap-2">
+        <div class="flex gap-2" style="flex-wrap:wrap;">
+          <button class="btn btn-outline btn-xs" onclick="ReadyTemplates.fillResumeExample()">Fill example</button>
+          <button class="btn btn-outline btn-xs" onclick="ReadyTemplates.clearResume()">Clear all</button>
           <button class="btn btn-outline btn-xs" onclick="ReadyTemplates.downloadDoc('resumePaper','resume-cv','jpg')">Download JPG</button>
           <button class="btn btn-primary btn-xs" onclick="printElement('resumePaper')">🖨️ Print / Save PDF</button>
         </div>
@@ -279,17 +278,17 @@ const ReadyTemplates = {
 
           <div class="form-group"><label class="form-label">Photo (optional)</label><input type="file" accept="image/*" class="form-control" onchange="ReadyTemplates.uploadResumePhoto(event)" /></div>
           <div class="grid-2">
-            <div class="form-group"><label class="form-label">Full name</label><input class="form-control" value="${r.name}" oninput="ReadyTemplates.updateRes('name',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Post applied for / Title</label><input class="form-control" value="${r.title}" oninput="ReadyTemplates.updateRes('title',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Mobile</label><input class="form-control" value="${r.mobile}" oninput="ReadyTemplates.updateRes('mobile',this.value)" /></div>
-            <div class="form-group"><label class="form-label">Email</label><input class="form-control" value="${r.email}" oninput="ReadyTemplates.updateRes('email',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Full name</label><input class="form-control" placeholder="Candidate Full Name" value="${r.name}" oninput="ReadyTemplates.updateRes('name',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Post applied for / Title</label><input class="form-control" placeholder="e.g. Computer Operator" value="${r.title}" oninput="ReadyTemplates.updateRes('title',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Mobile</label><input class="form-control" placeholder="10-digit mobile" value="${r.mobile}" oninput="ReadyTemplates.updateRes('mobile',this.value)" /></div>
+            <div class="form-group"><label class="form-label">Email</label><input class="form-control" placeholder="email@example.com" value="${r.email}" oninput="ReadyTemplates.updateRes('email',this.value)" /></div>
           </div>
-          <div class="form-group"><label class="form-label">Address</label><input class="form-control" value="${r.address}" oninput="ReadyTemplates.updateRes('address',this.value)" /></div>
-          <div class="form-group"><label class="form-label">Career Objective</label><textarea class="form-control" oninput="ReadyTemplates.updateRes('objective',this.value)">${r.objective}</textarea></div>
-          <div class="form-group"><label class="form-label">Education (one per line, columns with |)</label><textarea class="form-control" oninput="ReadyTemplates.updateRes('education',this.value)">${r.education}</textarea></div>
-          <div class="form-group"><label class="form-label">Experience (one per line)</label><textarea class="form-control" oninput="ReadyTemplates.updateRes('experience',this.value)">${r.experience}</textarea></div>
-          <div class="form-group"><label class="form-label">Skills (one per line)</label><textarea class="form-control" oninput="ReadyTemplates.updateRes('skills',this.value)">${r.skills}</textarea></div>
-          <div class="form-group"><label class="form-label">Personal Details</label><textarea class="form-control" oninput="ReadyTemplates.updateRes('personal',this.value)">${r.personal}</textarea></div>
+          <div class="form-group"><label class="form-label">Address</label><input class="form-control" placeholder="City, District, State" value="${r.address}" oninput="ReadyTemplates.updateRes('address',this.value)" /></div>
+          <div class="form-group"><label class="form-label">Career Objective</label><textarea class="form-control" placeholder="Short career goal..." oninput="ReadyTemplates.updateRes('objective',this.value)">${r.objective}</textarea></div>
+          <div class="form-group"><label class="form-label">Education (one per line, columns with |)</label><textarea class="form-control" placeholder="10th | RBSE | 2018 | 72%&#10;12th | RBSE | 2020 | 75%" oninput="ReadyTemplates.updateRes('education',this.value)">${r.education}</textarea></div>
+          <div class="form-group"><label class="form-label">Experience (one per line)</label><textarea class="form-control" placeholder="Company name, role, years..." oninput="ReadyTemplates.updateRes('experience',this.value)">${r.experience}</textarea></div>
+          <div class="form-group"><label class="form-label">Skills (one per line)</label><textarea class="form-control" placeholder="MS Office, Tally, Typing..." oninput="ReadyTemplates.updateRes('skills',this.value)">${r.skills}</textarea></div>
+          <div class="form-group"><label class="form-label">Personal Details</label><textarea class="form-control" placeholder="Father's name, DOB, Nationality..." oninput="ReadyTemplates.updateRes('personal',this.value)">${r.personal}</textarea></div>
         </div>
 
         <div class="template-preview-wrap">
@@ -311,34 +310,30 @@ const ReadyTemplates = {
     return `
       <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid ${t.accent};padding-bottom:8px;margin-bottom:10px;">
         <div>
-          <div style="font-size:20px;font-weight:800;color:${t.accent};">${r.name}</div>
+          <div style="font-size:20px;font-weight:800;color:${t.accent};">${r.name || "FULL NAME"}</div>
           <div style="font-size:12px;font-weight:600;color:#52525B;">${r.title}</div>
-          <div style="font-size:10px;color:#52525B;margin-top:4px;">📞 ${r.mobile} · ✉️ ${r.email}<br/>📍 ${r.address}</div>
+          <div style="font-size:10px;color:#52525B;margin-top:4px;">${r.mobile ? "📞 " + r.mobile : ""} ${r.email ? "· ✉️ " + r.email : ""}<br/>${r.address ? "📍 " + r.address : ""}</div>
         </div>
         ${r.photo ? `<img src="${r.photo}" style="width:74px;height:90px;object-fit:cover;border:2px solid ${t.accent};border-radius:4px;" />` : ""}
       </div>
-      <div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Career Objective</div>
-      <p style="margin:0 0 10px;font-size:10.5px;">${r.objective}</p>
+      ${r.objective ? `<div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Career Objective</div><p style="margin:0 0 10px;font-size:10.5px;">${r.objective}</p>` : ""}
 
-      <div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:4px;">Education</div>
-      <table style="width:100%;border-collapse:collapse;font-size:10px;margin-bottom:10px;">
-        <thead><tr style="background:#F4F4F5;"><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Exam</th><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Board / University</th><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Year</th><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Marks</th></tr></thead>
-        <tbody>${eduRows}</tbody>
-      </table>
+      ${eduRows ? `
+        <div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:4px;">Education</div>
+        <table style="width:100%;border-collapse:collapse;font-size:10px;margin-bottom:10px;">
+          <thead><tr style="background:#F4F4F5;"><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Exam</th><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Board / University</th><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Year</th><th style="border:1px solid #D4D4D8;padding:4px 6px;text-align:left;">Marks</th></tr></thead>
+          <tbody>${eduRows}</tbody>
+        </table>
+      ` : ""}
 
-      <div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Experience</div>
-      <ul style="margin:0 0 10px;padding-left:16px;font-size:10.5px;">${bullets(r.experience)}</ul>
-
-      <div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Skills</div>
-      <ul style="margin:0 0 10px;padding-left:16px;font-size:10.5px;">${bullets(r.skills)}</ul>
-
-      <div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Personal Details</div>
-      <div style="font-size:10.5px;white-space:pre-line;margin-bottom:10px;">${r.personal}</div>
+      ${r.experience ? `<div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Experience</div><ul style="margin:0 0 10px;padding-left:16px;font-size:10.5px;">${bullets(r.experience)}</ul>` : ""}
+      ${r.skills ? `<div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Skills</div><ul style="margin:0 0 10px;padding-left:16px;font-size:10.5px;">${bullets(r.skills)}</ul>` : ""}
+      ${r.personal ? `<div style="font-weight:800;color:${t.accent};font-size:11px;text-transform:uppercase;margin-bottom:3px;">Personal Details</div><div style="font-size:10.5px;white-space:pre-line;margin-bottom:10px;">${r.personal}</div>` : ""}
 
       <div style="font-size:10px;color:#52525B;border-top:1px solid #E5E7EB;padding-top:6px;">
         <strong>Declaration:</strong> ${r.declaration}
         <div style="display:flex;justify-content:space-between;margin-top:14px;font-weight:700;color:#18181B;">
-          <span>Date: ${new Date().toLocaleDateString("en-IN")}</span><span>(${r.name})</span>
+          <span>Date: ${new Date().toLocaleDateString("en-IN")}</span><span>(${r.name || "Signature"})</span>
         </div>
       </div>
     `;
@@ -355,6 +350,15 @@ const ReadyTemplates = {
     const r = new FileReader();
     r.onload = (ev) => { this.resume.photo = ev.target.result; this.updateRes("photo", ev.target.result); };
     r.readAsDataURL(f);
+  },
+  fillResumeExample() {
+    Object.assign(this.resume, { name: "Candidate Name", title: "Computer Operator / Data Entry", mobile: "98XXXXXXXX", email: "name@example.com", address: "Jaipur, Rajasthan", objective: "To work in a reputed organisation where I can use my skills and keep learning.", education: "10th | RBSE | 2018 | 70%\n12th | RBSE | 2020 | 74%\nB.Com | University of Rajasthan | 2023 | 65%", experience: "Data Entry Operator, 1 year", skills: "Hindi & English Typing\nMS Word, Excel, PowerPoint\nTally Prime", personal: "Date of Birth: 01 Jan 2002\nNationality: Indian" });
+    this.renderResume(document.getElementById("mainContent"));
+  },
+  clearResume() {
+    ["name","title","mobile","email","address","objective","education","experience","skills","languages","personal"].forEach(k => this.resume[k] = "");
+    this.resume.photo = "";
+    this.renderResume(document.getElementById("mainContent"));
   },
 
   /* ========================================================================
@@ -396,8 +400,8 @@ const ReadyTemplates = {
         <div class="card card-pad">
           <div class="form-group"><label class="form-label">Top Mantra</label><input id="c_top" class="form-control" value="॥ श्री गणेशाय नमः ॥" oninput="ReadyTemplates.updateCard()" /></div>
           <div class="form-group"><label class="form-label">Event Title</label><input id="c_title" class="form-control" value="शुभ विवाह निमंत्रण" oninput="ReadyTemplates.updateCard()" /></div>
-          <div class="form-group"><label class="form-label">Names / Main Highlight</label><input id="c_names" class="form-control" value="चि. रोहित  संग  सौ. कां. प्रिया" oninput="ReadyTemplates.updateCard()" /></div>
-          <div class="form-group"><label class="form-label">Date &amp; Venue</label><textarea id="c_details" class="form-control" oninput="ReadyTemplates.updateCard()">दिनांक: 18 फरवरी 2027, सायं 7:00 बजे\nस्थान: रॉयल गार्डन, मुख्य रोड, जयपुर\nदर्शनाभिलाषी: समस्त शर्मा परिवार</textarea></div>
+          <div class="form-group"><label class="form-label">Names / Main Highlight</label><input id="c_names" class="form-control" placeholder="चि. _______  संग  सौ. कां. _______" value="" oninput="ReadyTemplates.updateCard()" /></div>
+          <div class="form-group"><label class="form-label">Date &amp; Venue</label><textarea id="c_details" class="form-control" placeholder="दिनांक, समय, स्थान व दर्शनाभिलाषी..." oninput="ReadyTemplates.updateCard()"></textarea></div>
         </div>
         <div class="template-preview-wrap">
           <div id="cardPaper" class="doc-a4-preview" style="background:#FFFBF0;border:8px double #B91C1C;text-align:center;display:flex;flex-direction:column;justify-content:center;padding:34px;"></div>
@@ -413,8 +417,8 @@ const ReadyTemplates = {
     p.innerHTML = `
       <div style="color:#B45309;font-weight:700;font-size:14px;">${document.getElementById("c_top").value}</div>
       <div style="color:#991B1B;font-size:26px;font-weight:800;margin:14px 0;">${document.getElementById("c_title").value}</div>
-      <div style="font-size:22px;font-weight:800;color:#18181B;padding:16px;border-top:2px solid #D97706;border-bottom:2px solid #D97706;margin:14px 0;">${document.getElementById("c_names").value}</div>
-      <div style="white-space:pre-line;font-size:14px;line-height:1.8;color:#3F3F46;margin-top:10px;">${document.getElementById("c_details").value}</div>
+      <div style="font-size:22px;font-weight:800;color:#18181B;padding:16px;border-top:2px solid #D97706;border-bottom:2px solid #D97706;margin:14px 0;">${document.getElementById("c_names").value || "नाम यहाँ लिखें"}</div>
+      <div style="white-space:pre-line;font-size:14px;line-height:1.8;color:#3F3F46;margin-top:10px;">${document.getElementById("c_details").value || "दिनांक, समय व स्थान यहाँ लिखें"}</div>
     `;
   },
 
@@ -428,7 +432,7 @@ const ReadyTemplates = {
         <div class="card card-pad">
           <div class="form-group"><label class="form-label">Headline</label><input id="n_head" class="form-control" value="यहाँ ऑनलाइन फॉर्म एवं प्रिंटआउट किए जाते हैं" oninput="ReadyTemplates.updateNotice()" /></div>
           <div class="form-group"><label class="form-label">Details (one per line)</label><textarea id="n_body" class="form-control" style="min-height:160px;" oninput="ReadyTemplates.updateNotice()">• आधार कार्ड / पैन कार्ड प्रिंट\n• पासपोर्ट साइज फोटो (5 मिनट में)\n• सभी सरकारी एवं कॉलेज फॉर्म\n• लेमिनेशन एवं स्पाइरल बाइंडिंग</textarea></div>
-          <div class="form-group"><label class="form-label">Footer / Shop Name</label><input id="n_foot" class="form-control" value="${Store.getShop().name}" oninput="ReadyTemplates.updateNotice()" /></div>
+          <div class="form-group"><label class="form-label">Footer / Shop Name</label><input id="n_foot" class="form-control" placeholder="Your Shop Name" value="${Store.getShop().name || ''}" oninput="ReadyTemplates.updateNotice()" /></div>
         </div>
         <div class="template-preview-wrap">
           <div id="noticePaper" class="doc-a4-preview" style="border:6px solid #E85D26;padding:30px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;"></div>
@@ -458,7 +462,7 @@ const ReadyTemplates = {
       </div>
       <div id="rateCardPrint" class="card card-pad" style="border:3px solid var(--primary);">
         <div class="text-center" style="border-bottom:2px solid var(--primary);padding-bottom:8px;margin-bottom:12px;">
-          <div style="font-size:20px;font-weight:800;color:var(--primary);">${s.name}</div>
+          <div style="font-size:20px;font-weight:800;color:var(--primary);">${s.name || "PRINT SHOP"}</div>
           <div class="text-xs font-bold">PRINT &amp; DIGITAL SEVA RATE LIST</div>
         </div>
         <table style="width:100%;font-size:14px;border-collapse:collapse;">

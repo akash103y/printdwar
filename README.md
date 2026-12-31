@@ -1,36 +1,16 @@
-# ScanSePrint / PrintDwar Pro — Complete QR Print Shop Platform
+# ScanSePrint / PrintDwar Pro (v3.0 — 100% Free Edition)
 
-यह **ScanSePrint (`scanseprint.in`)** के दोनों वीडियो में दिखाए गए सभी फीचर्स, लेआउट, टूल्स और परफॉरमेंस को ध्यान में रखकर बनाया गया **Complete Production-Ready Multi-Page Web App** है।
+A complete, 100% free QR-based print shop management & customer self-service web app ready for direct GitHub Pages hosting (flat root-level files).
 
-## इसमें कौन-कौन से फीचर्स शामिल हैं?
+## What's Fixed in v3.0
+1. **Aadhaar / PAN Card Auto-Crop & Saaf Scan**: Automatically detects card borders, auto-rotates vertical photos to landscape, removes dark shadows for a clean white scan, and includes an interactive 4-corner touch cropper (`Kone theek karein`).
+2. **Real-Time Order Notification Sound & Live Screen Display**: Auto-unlocked 4-note shop bell chime + flashing live alert banner + 2.5s polling + optional **Firebase Realtime Database URL** in Shop Settings for true cross-device live order sync across separate phones & PCs.
+3. **Real Login Gate & Clean Blank Forms**: `shop.html` requires signing in via `login.html` (`Create account` / `Sign in`). All shop settings, orders, and Ready Templates start blank for new shopkeepers.
+4. **100% Free Forever**: All paid plans, billing pages, and 24-hour trial banners have been removed.
+5. **WhatsApp Support**: Updated everywhere to **`6377625255`** (`https://wa.me/916377625255`).
 
-1. **Landing Page (`index.html`)** — Hero section, Windows App strip, Before/After comparison, 4 Steps, Dark feature band, Bento grid, 3-tier Pricing (₹0 Trial / ₹149 Monthly / ₹649 Yearly), Privacy Auto-Delete section, FAQ Accordion।
-2. **Auth / Signup Page (`login.html`)** — 24-Hour Free Trial split layout, Create Account / Sign In tabs, Google Sign-In & Email Login।
-3. **Shop Owner Dashboard (`shop.html` + `js/shop.js`)**:
-   - **Dashboard**: Dynamic Greeting, New Orders & Ready for Pickup cards, 4 Dark Revenue cards, Setup Progress Bar, Live Order Queue preview, Slide-over Order Details Drawer।
-   - **Real-Time Sync + Sound Alert**: जब कस्टमर `customer.html` से ऑर्डर भेजता है, तो `shop.html` में **तुरंत Notification + Sound Chime** बजती है और Token Status (`Order mila` → `Print ready` → `Le liya`) लाइव अपडेट होता है!
-   - **Print Modal**: `Print now` (`window.print`), "Did the pages print correctly?" confirmation, `Send to printer app` (Web Share API), और Mopria / Wi-Fi Direct प्रिंटर गाइड।
-   - **Shop QR Code Poster Studio**: 8 Poster Themes (`Signature`, `Midnight`, `Counter Ticket`, `Digital Seva`, `Wall Poster`, `Studio`, `Phone to Print`, `Campus`), Real Scannable QR Code, Hindi/English toggle, Ink Saver B&W mode, A4 PDF Download & Print।
-4. **Print Studio (`js/studio.js`)**:
-   - Paper Sizes (`A4`, `A3`, `A5`, `Letter`, `Legal`, `4×6`, `5×7`), Portrait/Landscape, Zoom, Multi-page (`Add page`, `Duplicate page`), Cutting Lines toggle।
-   - **Passport Photo Sheet Maker**: 35×45 mm, 30×38 mm, 2×2 in, 1–48 copies, custom Gap X/Y।
-   - **ID Card & Doc Layouts**: Front & Back side-by-side (exact 85.6 × 54 mm), Stacked, 8 Copies, 2/4 Docs।
-   - **Interactive Canvas**: Drag, Resize, Rotate 90°, B&W toggle, Background swatches, Brightness slider, Text & Shapes, 300 DPI PDF/PNG/JPEG export।
-5. **Editing Tools (`js/tools.js`)**:
-   - **Auto Crop & Scan**: 4-Corner Perspective Warp Crop & Straighten Modal, B&W / Saaf / Sharp scan filters, Highlight, Whiteout, Signature drawing tools, Brightness/Contrast/Threshold Fine-Tune sliders, Print & PDF Download।
-   - **Smart Background Remover**: Person/Other mode, Border-sampled Flood-Fill cutout, White/Blue/Red/Grey/Custom Color Picker, Erase & Restore Touch-up Brush, Sensitivity & Edge Softness sliders, Hold-to-see-original, **1-click "Make passport sheet →"** handoff।
-6. **Ready Templates (`js/templates.js`)**:
-   - **Marriage Biodata Maker** (6 Themes: Classic, Royal, Shahi, Swastik, Sushil, Modern; Hindi/English; Photo upload; Live A4 Preview; Print/PDF/JPG)।
-   - **Resume / CV Maker** (3 Themes: Classic, Blue, Modern; Education pipe-table parser; Live A4 Preview)।
-   - **Application Letters** (Bank KYC, Leave, TC), **Shaadi / Invitation Card**, **Shop Notice**, **Rate List Maker**, और **Print Price Calculator**।
-7. **Customer Self-Service QR Portal (`customer.html` + `js/customer.js`)**:
-   - Mobile-first Hinglish 3-step/4-step wizard (`File → Settings → Preview`)।
-   - Bottom sheet (`Document`, `Gallery`, `Camera` + WhatsApp tips)।
-   - **Aadhaar / PAN Card Flow** (`Front → Back → Exact A4 Side-by-Side`)।
-   - **Passport Photo Flow** (`Photo → Auto BG Remove & Rang + Zoom → Size & Qty + Cutting Lines → Check`)।
-   - **Live A4 Preview** with `Original` / `Saaf scan` / `B&W scan` और `B&W print` / `Colour print` toggles + **Live Token & Pickup Code Tracker**।
-
-## कैसे चलाएं (How to Run / Deploy)
-- **Local Test**: ZIP को Extract करें और एक टैब में `shop.html` और दूसरे टैब में `customer.html` खोलें। `customer.html` से कोई भी फाइल/आधार/पासपोर्ट फोटो भेजें — `shop.html` में रियल-टाइम ऑर्डर आ जाएगा!
-- **GitHub Pages / Netlify / Vercel**: इस पूरे फोल्डर की फाइलें अपनी GitHub repo (`printdwar`) में अपलोड करें और GitHub Pages ऑन कर दें।
-- **Multi-Device Cloud Sync (Optional)**: अलग-अलग फोन और PC के बीच लाइव ऑर्डर सिंक करने के लिए `config.js` में अपना Firebase config जोड़ें।
+## Cross-Device Live Sync (2-Minute Free Setup)
+GitHub Pages is static hosting, so without a cloud URL, orders sync only within the same browser/device. To receive customer orders from **different phones** live on your shop PC/phone with sound:
+1. Go to [Firebase Console](https://console.firebase.google.com/) → Create a free project.
+2. Open **Build → Realtime Database → Create Database** (Test mode).
+3. Copy your database URL (`https://...-default-rtdb.firebaseio.com`), paste it in **Shop Settings → Live Cloud Sync**, click **Save**, and share your updated QR code!

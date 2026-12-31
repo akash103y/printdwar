@@ -1,13 +1,19 @@
 /* ==========================================================================
    ScanSePrint / PrintDwar Pro — Shop Owner Panel Controller (shop.js)
-   Handles Navigation, Dashboard KPIs, Real-Time Order Queue, Print Modal,
-   Shop QR Poster Studio (8 Themes), Settings, Billing, Guides, Top Shops.
+   v3.0 Free Pro Edition:
+   - Real Login Auth Gate (redirects to login.html if not logged in)
+   - Live Order Alert Banner + Auto-Unlocked Chime + 2.5s Local/Cloud Polling
+   - Blank Defaults for New Shopkeepers + Optional Firebase RTDB Cloud Sync
+   - 100% Free Forever (No Paid Plans / No Trial Countdown)
+   - WhatsApp Support: 6377625255
    ========================================================================== */
 
 let currentView = "dashboard";
 let orderFilter = "all"; // 'all' | 'new' | 'ready' | 'completed'
 let orderSearch = "";
-let activeSubTool = null; // 'autocrop' | 'bgremove' | 'templates' | 'biodata' | 'resume' | etc.
+let activeSubTool = null;
+let knownOrderIds = new Set();
+let pollTimer = null;
 
 const POSTER_THEMES = [
   { id: "signature", name: "Signature", bg: "#FFFFFF", headerBg: "#E85D26", headerText: "#FFFFFF", accent: "#E85D26", text: "#18181B" },
@@ -36,43 +42,153 @@ let qrCustom = (() => {
   }
 })();
 
-/* ---------- Init & Real-Time Event Listener ---------- */
+/* ---------- Helper: Build Customer QR URL with shopId & optional Cloud DB ---------- */
+function getCustomerUrl() {
+  const shop = Store.getShop();
+  const url = new URL("customer.html", location.href);
+  url.searchParams.set("shopId", shop.id);
+  if (shop.name) url.searchParams.set("shop", shop.name);
+  const dbUrl = Store.getCloudDbUrl(shop.id);
+  if (dbUrl) url.searchParams.set("db", dbUrl);
+  return url.href;
+}
+
+function openCustomerLink() {
+  window.open(getCustomerUrl(), "_blank");
+}
+
+/* ---------- Init, Auth Gate & Real-Time Polling ---------- */
 document.addEventListener("DOMContentLoaded", () => {
+  // Enforce Real Login Gate — redirect to login.html if not logged in
+  const session = Store.getSession();
+  if (!session || !session.shopId) {
+    location.replace("login.html");
+    return;
+  }
+
+  // Record existing orders so we only chime on genuinely NEW incoming orders
+  Store.getOrders().forEach(o => knownOrderIds.add(o.id));
+
   updateHeaderShopInfo();
   updateBadgesAndNotifs();
 
   const urlView = new URLSearchParams(location.search).get("view");
   navigateTo(urlView || "dashboard");
 
-  // Listen for real-time orders from customer.html in another tab!
+  // Listen for instant BroadcastChannel / localStorage events (same device/browser)
   Store.onEvent((evt) => {
+    const activeId = Store.getActiveShopId();
     if (evt.type === "NEW_ORDER") {
-      const shop = Store.getShop();
-      if (shop.soundEnabled) Store.playOrderChime();
-      showToast(`🔔 New Print Order! Token #${evt.payload.token} — ${evt.payload.fileName}`, "success");
+      const order = evt.payload?.order || evt.payload;
+      const evtShopId = evt.payload?.shopId;
+      if (evtShopId && evtShopId !== activeId) return;
+      if (order && order.id && !knownOrderIds.has(order.id)) {
+        knownOrderIds.add(order.id);
+        handleIncomingOrderAlert(order);
+      }
       updateBadgesAndNotifs();
       if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
     } else if (evt.type === "ORDERS_UPDATED" || evt.type === "ORDER_STATUS_CHANGED") {
-      updateBadgesAndNotifs();
-      if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
+      checkIncomingOrders(false);
     } else if (evt.type === "SHOP_UPDATED") {
       updateHeaderShopInfo();
     }
   });
+
+  // 2.5-second polling for both Local & Cross-Device Firebase Cloud Sync
+  pollTimer = setInterval(() => checkIncomingOrders(true), 2500);
+  checkIncomingOrders(true);
 
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".dropdown")) closeAllDropdowns();
   });
 });
 
+async function checkIncomingOrders(includeCloud = true) {
+  const activeId = Store.getActiveShopId();
+  let newlyFound = [];
+
+  if (includeCloud && Store.getCloudDbUrl(activeId)) {
+    const cloudRes = await Store.syncCloudOrders(activeId);
+    if (cloudRes && Array.isArray(cloudRes.all)) {
+      cloudRes.all.forEach(o => {
+        if (!knownOrderIds.has(o.id)) {
+          knownOrderIds.add(o.id);
+          if (o.status === "new") newlyFound.push(o);
+        }
+      });
+    }
+  } else {
+    Store.getOrders(activeId).forEach(o => {
+      if (!knownOrderIds.has(o.id)) {
+        knownOrderIds.add(o.id);
+        if (o.status === "new") newlyFound.push(o);
+      }
+    });
+  }
+
+  if (newlyFound.length > 0) {
+    handleIncomingOrderAlert(newlyFound[0]);
+    updateBadgesAndNotifs();
+    if (currentView === "dashboard" || currentView === "orders") renderCurrentView();
+  }
+}
+
+function handleIncomingOrderAlert(order) {
+  const shop = Store.getShop();
+  if (shop.soundEnabled) Store.playOrderChime();
+
+  const banner = document.getElementById("liveOrderAlertBanner");
+  const txt = document.getElementById("liveOrderAlertText");
+  if (banner && txt) {
+    txt.textContent = `🔔 New Print Order! Token #${order.token} — ${order.fileName} (${order.colorMode})`;
+    banner.classList.remove("hidden");
+    banner.style.display = "flex";
+  }
+
+  showToast(`🔔 New Order! Token #${order.token} — ${order.fileName}`, "success");
+}
+
+function dismissAlertBanner() {
+  const banner = document.getElementById("liveOrderAlertBanner");
+  if (banner) {
+    banner.classList.add("hidden");
+    banner.style.display = "none";
+  }
+}
+
+function testOrderAlertSound() {
+  Store.playOrderChime();
+  showToast("🔊 Notification sound ON & working! Naya order aane par yahi bell bajegi.", "success");
+}
+
+function logoutShop() {
+  if (pollTimer) clearInterval(pollTimer);
+  Store.logout();
+  location.href = "login.html";
+}
+
 function updateHeaderShopInfo() {
   const shop = Store.getShop();
-  const initial = (shop.name || "A").charAt(0).toUpperCase();
+  const sess = Store.getSession();
+  const displayName = shop.name || sess?.name || "My Shop";
+  const initial = displayName.charAt(0).toUpperCase();
+
   document.getElementById("shopAvatarInitial").textContent = initial;
-  document.getElementById("topbarShopName").textContent = shop.name;
-  document.getElementById("menuShopName").textContent = shop.name;
-  document.getElementById("soundStatusLabel").textContent = shop.soundEnabled ? "ON" : "OFF";
-  document.getElementById("soundStatusLabel").style.color = shop.soundEnabled ? "var(--success)" : "var(--text-muted)";
+  document.getElementById("topbarShopName").textContent = displayName;
+  document.getElementById("menuShopName").textContent = displayName;
+  const emailEl = document.getElementById("menuShopEmail");
+  if (emailEl) emailEl.textContent = shop.email || sess?.email || "";
+
+  const soundLbl = document.getElementById("soundStatusLabel");
+  if (soundLbl) {
+    soundLbl.textContent = shop.soundEnabled ? "ON" : "OFF";
+    soundLbl.style.color = shop.soundEnabled ? "var(--success)" : "var(--text-muted)";
+  }
+  const soundBtn = document.getElementById("soundQuickBtn");
+  if (soundBtn) {
+    soundBtn.textContent = shop.soundEnabled ? "🔊 Sound ON" : "🔇 Sound OFF";
+  }
   document.getElementById("topbarSub").textContent = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 }
 
@@ -132,14 +248,6 @@ function toggleOrderSound() {
   showToast(`Order alert sound turned ${next ? "ON" : "OFF"}`);
 }
 
-function toggleLanguage() {
-  const shop = Store.getShop();
-  const next = shop.language === "en" ? "hi" : "en";
-  Store.saveShop({ language: next });
-  showToast(next === "hi" ? "भाषा: हिंदी / Hinglish मोड" : "Language: English mode");
-  renderCurrentView();
-}
-
 /* ---------- Navigation Router ---------- */
 function navigateTo(view, subTool = null) {
   currentView = view;
@@ -155,10 +263,8 @@ function navigateTo(view, subTool = null) {
     studio: "Print Studio",
     tools: subTool ? getSubToolTitle(subTool) : "Editing Tools",
     qr: "Shop QR Code",
-    billing: "Plan & Billing",
     settings: "Shop Settings",
-    guides: "Guides & Printer Setup",
-    topshops: "Top Shops"
+    guides: "Guides & Printer Setup"
   };
   document.getElementById("topbarTitle").textContent = titles[view] || "Dashboard";
   renderCurrentView();
@@ -196,10 +302,8 @@ function renderCurrentView() {
       else EditingTools.renderHub(container);
       break;
     case "qr": renderQrStudio(container); break;
-    case "billing": renderBillingView(container); break;
     case "settings": renderSettingsView(container); break;
     case "guides": renderGuidesView(container); break;
-    case "topshops": renderTopShopsView(container); break;
     default: renderDashboard(container);
   }
 }
@@ -214,18 +318,24 @@ function renderDashboard(el) {
   const readyCount = orders.filter(o => o.status === "ready").length;
   const completedToday = orders.filter(o => o.status === "completed").reduce((s, o) => s + (o.amount || 0), 0);
   const pendingAmt = orders.filter(o => o.status !== "completed").reduce((s, o) => s + (o.amount || 0), 0);
+  const cloudConnected = Boolean(Store.getCloudDbUrl(shop.id));
 
   const hr = new Date().getHours();
   const greeting = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  const ownerTitle = shop.owner || shop.name || "Shop Owner";
 
   el.innerHTML = `
     <div class="flex justify-between items-center mb-3" style="flex-wrap:wrap;gap:10px;">
       <div>
-        <h1 style="margin:0;font-size:24px;font-weight:800;">${greeting}, ${shop.owner}!</h1>
-        <p class="text-xs text-muted" style="margin:3px 0 0;">For auto print, open ScanSePrint on your counter PC or print directly below.</p>
+        <h1 style="margin:0;font-size:24px;font-weight:800;">${greeting}, ${ownerTitle}!</h1>
+        <p class="text-xs text-muted" style="margin:3px 0 0;">
+          ${cloudConnected
+            ? "☁️ Live Cloud Sync Active — Alag-alag phone se bheje gaye orders yahan live dikhenge."
+            : "💡 Alag-alag phone se live order receive karne ke liye Shop Settings mein free Cloud Sync jodein."}
+        </p>
       </div>
-      <div class="flex gap-2">
-        <a href="customer.html" target="_blank" class="btn btn-outline btn-sm">📱 Test Customer QR</a>
+      <div class="flex gap-2" style="flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="openCustomerLink()">📱 Test Customer QR</button>
         <button class="btn btn-primary btn-sm" onclick="navigateTo('qr')">View my QR</button>
       </div>
     </div>
@@ -255,8 +365,8 @@ function renderDashboard(el) {
         <div class="rev-val">₹${completedToday.toFixed(2)}</div>
       </div>
       <div class="rev-card">
-        <div class="rev-label">Yesterday</div>
-        <div class="rev-val">₹0.00</div>
+        <div class="rev-label">Total orders</div>
+        <div class="rev-val">${orders.length}</div>
       </div>
       <div class="rev-card">
         <div class="rev-label">This month</div>
@@ -268,17 +378,23 @@ function renderDashboard(el) {
       </div>
     </div>
 
-    <!-- Shop Setup Progress -->
+    <!-- Cloud Sync / Quick Setup Strip -->
     <div class="setup-bar-card">
       <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:8px;">
         <div>
-          <span class="font-bold text-sm">Shop setup · 3 of 5 complete</span>
-          <span class="badge badge-orange" style="margin-left:8px;">60%</span>
-          <div class="text-xs text-muted mt-1">Step 3 of 5 · Download &amp; print your free QR poster for the counter</div>
+          <span class="font-bold text-sm">${cloudConnected ? "☁️ Cross-Device Live Sync ON" : "⚡ Setup Live Orders Across Devices"}</span>
+          <span class="badge ${cloudConnected ? 'badge-green' : 'badge-orange'}" style="margin-left:8px;">${cloudConnected ? 'Connected' : 'Optional'}</span>
+          <div class="text-xs text-muted mt-1">
+            ${cloudConnected
+              ? "Customer apne phone se QR scan karke file bhejega to aapke PC/Phone par turant sound ke saath dikhega."
+              : "Same phone/PC par bina setup ke chalta hai. Alag-alag phone par live order ke liye Shop Settings mein Firebase URL dalein."}
+          </div>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="navigateTo('qr')">📥 Download My Free Poster</button>
+        <div class="flex gap-2">
+          <button class="btn btn-outline btn-sm" onclick="navigateTo('settings')">⚙️ Shop Settings</button>
+          <button class="btn btn-primary btn-sm" onclick="navigateTo('qr')">📥 My Free QR Poster</button>
+        </div>
       </div>
-      <div class="progress-track"><div class="progress-fill" style="width:60%;"></div></div>
     </div>
 
     <!-- Print Order Queue Preview -->
@@ -287,25 +403,34 @@ function renderDashboard(el) {
         <h3 style="margin:0;font-size:16px;font-weight:800;">Print order queue</h3>
         <button class="btn btn-ghost btn-sm" style="color:var(--primary);" onclick="navigateTo('orders')">View All Orders →</button>
       </div>
-      <div class="flex-col gap-2">
-        ${orders.slice(0, 5).map(o => `
-          <div class="flex items-center justify-between" style="padding:11px 14px;border:1px solid var(--border);border-radius:10px;cursor:pointer;background:${o.status==='new'?'#FFFBF7':'#fff'};" onclick="openOrderDrawer('${o.id}')">
-            <div class="flex items-center gap-3">
-              <span class="token-pill">Token ${o.token}</span>
-              <div>
-                <div class="font-bold text-sm">${o.fileName}</div>
-                <div class="text-xs text-muted">${o.summary} · ${o.colorMode} · ${formatFullDateTime(o.createdAt)}</div>
-                ${o.tag ? `<span class="badge badge-green mt-1" style="font-size:10.5px;">${o.tag}</span>` : ""}
+      ${orders.length === 0 ? `
+        <div class="text-center" style="padding:32px 16px;background:var(--bg);border-radius:10px;border:1px dashed var(--border-strong);">
+          <div style="font-size:32px;">📭</div>
+          <div class="font-bold text-sm mt-2">Abhi koi print order nahi aaya hai</div>
+          <p class="text-xs text-muted mt-1">Customer ko apna Shop QR scan karwayein, ya <strong>Test Customer QR</strong> par click karke live test karein.</p>
+          <button class="btn btn-primary btn-sm mt-2" onclick="openCustomerLink()">📱 Test Customer QR</button>
+        </div>
+      ` : `
+        <div class="flex-col gap-2">
+          ${orders.slice(0, 5).map(o => `
+            <div class="flex items-center justify-between" style="padding:11px 14px;border:1px solid var(--border);border-radius:10px;cursor:pointer;background:${o.status==='new'?'#FFFBF7':'#fff'};" onclick="openOrderDrawer('${o.id}')">
+              <div class="flex items-center gap-3">
+                <span class="token-pill">Token ${o.token}</span>
+                <div>
+                  <div class="font-bold text-sm">${o.fileName}</div>
+                  <div class="text-xs text-muted">${o.summary} · ${o.colorMode} · ${formatFullDateTime(o.createdAt)}</div>
+                  ${o.tag ? `<span class="badge badge-green mt-1" style="font-size:10.5px;">${o.tag}</span>` : ""}
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                ${renderStatusPill(o.status)}
+                <span class="font-bold text-sm">${o.isFree ? "Free" : "₹" + o.amount}</span>
+                <span class="text-muted">›</span>
               </div>
             </div>
-            <div class="flex items-center gap-2">
-              ${renderStatusPill(o.status)}
-              <span class="font-bold text-sm">${o.isFree ? "Free" : "₹" + o.amount}</span>
-              <span class="text-muted">›</span>
-            </div>
-          </div>
-        `).join("")}
-      </div>
+          `).join("")}
+        </div>
+      `}
     </div>
 
     <!-- Quick Actions -->
@@ -326,18 +451,6 @@ function renderDashboard(el) {
         <div class="font-bold text-sm mt-2">Auto Crop, BG Remover &amp; Templates</div>
         <div class="text-xs text-muted mt-1">Scan docs, remove backgrounds, build Biodata &amp; Resumes.</div>
       </div>
-    </div>
-
-    <!-- Top Shops Promotion Card -->
-    <div class="card card-pad mt-3 flex justify-between items-center" style="flex-wrap:wrap;gap:12px;background:#FFFDF7;border-color:#FDE68A;">
-      <div>
-        <div class="font-bold text-sm">🏆 Complete your first QR order this month to get a rank</div>
-        <label class="flex items-center gap-2 mt-2 text-xs" style="cursor:pointer;">
-          <input type="checkbox" ${shop.showInTopShops ? "checked" : ""} onchange="Store.saveShop({showInTopShops:this.checked});showToast('Top Shops visibility updated');" />
-          <span>Show my shop on the public Top Shops list</span>
-        </label>
-      </div>
-      <button class="btn btn-outline btn-sm" onclick="navigateTo('topshops')">See the list →</button>
     </div>
   `;
 }
@@ -376,17 +489,18 @@ function renderOrdersView(el) {
         <button class="filter-tab ${orderFilter==='ready'?'active':''}" onclick="orderFilter='ready';renderCurrentView()">Ready for Pickup (${counts.ready})</button>
         <button class="filter-tab ${orderFilter==='completed'?'active':''}" onclick="orderFilter='completed';renderCurrentView()">Completed (${counts.completed})</button>
       </div>
-      <div class="flex gap-2 items-center">
-        <input type="text" class="form-control" style="width:220px;padding:7px 12px;" placeholder="Search token # or file..." value="${orderSearch}" oninput="orderSearch=this.value;renderCurrentView()" />
-        <a href="customer.html" target="_blank" class="btn btn-soft btn-sm">+ Simulate Order</a>
+      <div class="flex gap-2 items-center" style="flex-wrap:wrap;">
+        <input type="text" class="form-control" style="width:200px;padding:7px 12px;" placeholder="Search token # or file..." value="${orderSearch}" oninput="orderSearch=this.value;renderCurrentView()" />
+        <button class="btn btn-outline btn-sm" onclick="checkIncomingOrders(true);renderCurrentView();showToast('Queue refreshed!')">🔄 Refresh</button>
+        <button class="btn btn-soft btn-sm" onclick="openCustomerLink()">+ Test Order</button>
       </div>
     </div>
 
     ${filtered.length === 0 ? `
       <div class="card card-pad text-center" style="padding:48px 20px;">
         <div style="font-size:36px;">📭</div>
-        <div class="font-bold mt-2">No orders match this filter</div>
-        <p class="text-xs text-muted">Share your Shop QR or click "Simulate Order" to place a live test print job.</p>
+        <div class="font-bold mt-2">Abhi koi print order nahi hai</div>
+        <p class="text-xs text-muted">Customer ko apna Shop QR scan karwayein ya <strong>+ Test Order</strong> par click karke file bhejein.</p>
       </div>
     ` : `
       <div class="order-grid">
@@ -469,7 +583,7 @@ function openOrderDrawer(orderId) {
     ` : `
       <div style="background:var(--bg);border:1px dashed var(--border-strong);border-radius:10px;padding:24px;margin:10px 0 14px;text-align:center;">
         <div style="font-size:32px;">📄</div>
-        <div class="text-xs text-muted mt-1">Sample seeded PDF — place a real order from Customer QR to see live preview!</div>
+        <div class="text-xs text-muted mt-1">Preview image not attached.</div>
       </div>
     `}
 
@@ -501,7 +615,7 @@ function closeOrderDrawer() {
   document.getElementById("orderDrawer").classList.add("hidden");
 }
 
-/* ---------- Print From Phone / PC Modal (Matches Video 2 03:29 - 03:50) ---------- */
+/* ---------- Print From Phone / PC Modal ---------- */
 function openPrintModal(orderId) {
   const o = Store.getOrderById(orderId);
   if (!o) return;
@@ -600,7 +714,7 @@ function downloadOrderFile(orderId) {
   const o = Store.getOrderById(orderId);
   if (!o) return;
   if (!o.previewDataUrl) {
-    showToast("Sample demo order has no binary file. Send a real file from Customer QR!", "warning");
+    showToast("No downloadable image attached to this order.", "warning");
     return;
   }
   const a = document.createElement("a");
@@ -623,11 +737,12 @@ function sendOrderToStudio(orderId) {
 }
 
 /* ==========================================================================
-   3. SHOP QR CODE & POSTER STUDIO (Matches Video 1 07:27 - 07:41)
+   3. SHOP QR CODE & POSTER STUDIO (8 Themes)
    ========================================================================== */
 function renderQrStudio(el) {
   const shop = Store.getShop();
-  const customerUrl = new URL("customer.html", location.href).href + "?shop=" + encodeURIComponent(shop.name);
+  const customerUrl = getCustomerUrl();
+  const displayShopName = shop.name || "Your Shop Name";
   const theme = POSTER_THEMES.find(t => t.id === qrCustom.theme) || POSTER_THEMES[0];
   const isHi = qrCustom.language === "hi";
 
@@ -647,7 +762,7 @@ function renderQrStudio(el) {
         <div class="flex gap-2" style="flex-wrap:wrap;">
           <a href="${customerUrl}" target="_blank" class="btn btn-primary btn-sm">Open customer page →</a>
           <button class="btn btn-outline btn-sm" onclick="navigator.clipboard.writeText('${customerUrl}');showToast('Customer link copied!','success')">Copy link</button>
-          <button class="btn btn-soft btn-sm" onclick="navigator.clipboard.writeText('Print karne ke liye is link par click karein (${shop.name}): ${customerUrl}');showToast('WhatsApp message copied!','success')">Copy WhatsApp message</button>
+          <button class="btn btn-soft btn-sm" onclick="navigator.clipboard.writeText('Print karne ke liye is link par click karein (${displayShopName}): ${customerUrl}');showToast('WhatsApp message copied!','success')">Copy WhatsApp message</button>
         </div>
       </div>
     </div>
@@ -667,11 +782,11 @@ function renderQrStudio(el) {
 
         <div class="form-group">
           <label class="form-label">Shop name (biggest on the poster)</label>
-          <input class="form-control" value="${shop.name}" oninput="Store.saveShop({name:this.value});updateHeaderShopInfo();renderQrPreviewOnly();" />
+          <input class="form-control" placeholder="Enter your shop name" value="${shop.name || ''}" oninput="Store.saveShop({name:this.value});updateHeaderShopInfo();renderQrPreviewOnly();" />
         </div>
         <div class="form-group">
           <label class="form-label">Services line</label>
-          <input class="form-control" value="${shop.servicesLine}" oninput="Store.saveShop({servicesLine:this.value});renderQrPreviewOnly();" />
+          <input class="form-control" value="${shop.servicesLine || ''}" oninput="Store.saveShop({servicesLine:this.value});renderQrPreviewOnly();" />
         </div>
         <div class="grid-2">
           <div class="form-group">
@@ -713,10 +828,10 @@ function renderQrStudio(el) {
         <div id="qrPosterCanvasCard" class="poster-preview-card" style="background:${bg};color:${textCol};border:${qrCustom.inkSaver?'2px solid #18181B':'none'};">
           <div>
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
-              <div style="width:42px;height:42px;border-radius:10px;background:${accentCol};color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;">${(shop.name||'S').substring(0,2).toUpperCase()}</div>
+              <div style="width:42px;height:42px;border-radius:10px;background:${accentCol};color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;">${displayShopName.substring(0,2).toUpperCase()}</div>
               <div>
-                <div style="font-size:20px;font-weight:800;line-height:1.1;">${shop.name}</div>
-                <div style="font-size:11px;opacity:0.8;">${shop.servicesLine}</div>
+                <div style="font-size:20px;font-weight:800;line-height:1.1;">${displayShopName}</div>
+                <div style="font-size:11px;opacity:0.8;">${shop.servicesLine || ''}</div>
               </div>
             </div>
 
@@ -775,7 +890,7 @@ async function downloadPosterPDF() {
     const pw = pdf.internal.pageSize.getWidth();
     const ph = pdf.internal.pageSize.getHeight();
     pdf.addImage(canvas.toDataURL("image/png"), "PNG", 10, 10, pw - 20, ph - 20);
-    pdf.save(`Shop-QR-Poster-${Store.getShop().name.replace(/\s+/g, "-")}.pdf`);
+    pdf.save(`Shop-QR-Poster-${(Store.getShop().name || "Shop").replace(/\s+/g, "-")}.pdf`);
     showToast("Poster PDF downloaded!", "success");
   } else {
     printElement("qrPosterCanvasCard");
@@ -783,41 +898,43 @@ async function downloadPosterPDF() {
 }
 
 /* ==========================================================================
-   4. SETTINGS, BILLING, GUIDES, TOP SHOPS
+   4. SHOP SETTINGS & LIVE CLOUD SYNC (Blank Defaults for New Shopkeepers)
    ========================================================================== */
 function renderSettingsView(el) {
   const s = Store.getShop();
   el.innerHTML = `
-    <div class="card card-pad" style="max-width:720px;">
-      <h2 style="margin:0 0 16px;font-size:20px;font-weight:800;">Shop Settings &amp; Rate Card</h2>
+    <div class="card card-pad mb-3" style="max-width:760px;">
+      <h2 style="margin:0 0 6px;font-size:20px;font-weight:800;">Shop Settings &amp; Rate Card</h2>
+      <p class="text-xs text-muted mb-4">Apni dukaan ki details bharein — yahi details aapke QR Poster aur Customer Page par dikhengi.</p>
+
       <form onsubmit="saveShopSettingsForm(event)">
         <div class="grid-2">
           <div class="form-group">
             <label class="form-label">Shop Name</label>
-            <input id="set_name" class="form-control" value="${s.name}" required />
+            <input id="set_name" class="form-control" placeholder="e.g. Balaji Digital Print & CSC" value="${s.name || ''}" required />
           </div>
           <div class="form-group">
             <label class="form-label">Owner Name</label>
-            <input id="set_owner" class="form-control" value="${s.owner}" required />
+            <input id="set_owner" class="form-control" placeholder="Enter shop owner name" value="${s.owner || ''}" required />
           </div>
           <div class="form-group">
-            <label class="form-label">WhatsApp / Phone</label>
-            <input id="set_phone" class="form-control" value="${s.phone}" />
+            <label class="form-label">Shop WhatsApp / Phone</label>
+            <input id="set_phone" class="form-control" placeholder="10-digit mobile number" value="${s.phone || ''}" />
           </div>
           <div class="form-group">
-            <label class="form-label">Shop UPI ID (for direct payment)</label>
-            <input id="set_upi" class="form-control" value="${s.upiId}" />
+            <label class="form-label">Shop UPI ID (optional)</label>
+            <input id="set_upi" class="form-control" placeholder="e.g. yourshop@upi" value="${s.upiId || ''}" />
           </div>
         </div>
         <div class="form-group">
           <label class="form-label">Shop Address</label>
-          <input id="set_addr" class="form-control" value="${s.address}" />
+          <input id="set_addr" class="form-control" placeholder="Shop no., Market, City" value="${s.address || ''}" />
         </div>
 
         <h3 style="margin:18px 0 10px;font-size:15px;">Pricing &amp; Rates (₹)</h3>
         <label class="flex items-center gap-2 mb-3 text-sm font-semibold">
           <input type="checkbox" id="set_freeMode" ${s.freeMode ? "checked" : ""} />
-          <span>Free Print / Pay-at-Counter mode (shows "Free / Koi payment nahi" to customers)</span>
+          <span>Pay-at-Counter mode (Customer ko "Koi online payment nahi" dikhaye)</span>
         </label>
         <div class="grid-3">
           <div class="form-group"><label class="form-label">B&amp;W per page (₹)</label><input type="number" id="set_bw" class="form-control" value="${s.rates.bwPerPage}" /></div>
@@ -825,10 +942,55 @@ function renderSettingsView(el) {
           <div class="form-group"><label class="form-label">Passport Sheet (₹)</label><input type="number" id="set_pass" class="form-control" value="${s.rates.passportSheet}" /></div>
         </div>
 
-        <button type="submit" class="btn btn-primary mt-2">Save Shop Settings</button>
+        <!-- Live Cross-Device Cloud Sync Section -->
+        <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:16px;margin:18px 0;">
+          <div class="flex justify-between items-center mb-2" style="flex-wrap:wrap;gap:8px;">
+            <strong style="font-size:14.5px;color:#1E3A8A;">☁️ Live Cloud Sync (Alag-Alag Phone / PC par Order Dekhne ke liye)</strong>
+            <span class="badge ${s.firebaseDbUrl ? 'badge-green' : 'badge-blue'}">${s.firebaseDbUrl ? 'Connected' : 'Free Setup'}</span>
+          </div>
+          <p class="text-xs" style="color:#1E40AF;margin:0 0 10px;line-height:1.5;">
+            GitHub Pages static site hai — bina database ke order sirf usi phone/browser mein dikhta hai. Agar customer apne phone se QR scan kare aur aapke PC/Phone par <strong>live sound ke saath screen par dikhe</strong>, to apna free Firebase Realtime Database URL yahan paste karein:
+          </p>
+          <div class="flex gap-2" style="flex-wrap:wrap;">
+            <input id="set_firebaseDbUrl" class="form-control" style="flex:1;min-width:220px;" placeholder="https://your-project-default-rtdb.firebaseio.com" value="${s.firebaseDbUrl || ''}" />
+            <button type="button" class="btn btn-outline btn-sm" onclick="testFirebaseSyncUrl()">Test Sync</button>
+          </div>
+          <details class="mt-2" style="font-size:12px;color:#1E3A8A;">
+            <summary style="cursor:pointer;font-weight:700;">Free Firebase URL kaise banayein? (Sirf 2 minute)</summary>
+            <ol style="margin:6px 0 0;padding-left:18px;line-height:1.7;">
+              <li><strong>console.firebase.google.com</strong> kholein → Create Project (Free Spark Plan).</li>
+              <li>Left menu mein <strong>Build → Realtime Database → Create Database</strong> (Start in test mode).</li>
+              <li>Upar dikhne wala URL (<code>https://...-default-rtdb.firebaseio.com</code>) copy karke upar box mein paste karein aur Save dabayein. Phir naya QR download karein!</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="flex gap-2 items-center" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary">Save Shop Settings</button>
+          <a href="https://wa.me/916377625255" target="_blank" class="btn btn-outline">💬 Need Help? WhatsApp 6377625255</a>
+        </div>
       </form>
     </div>
   `;
+}
+
+async function testFirebaseSyncUrl() {
+  const input = document.getElementById("set_firebaseDbUrl");
+  const url = (input?.value || "").trim().replace(/\/+$/, "");
+  if (!url) {
+    showToast("Pehle Firebase Realtime Database URL paste karein.", "warning");
+    return;
+  }
+  try {
+    const res = await fetch(`${url}/.json?shallow=true`);
+    if (res.ok) {
+      showToast("✅ Cloud Sync Connected! Ab Save dabayein aur naya QR use karein.", "success");
+    } else {
+      showToast("❌ Connection failed (HTTP " + res.status + "). Firebase rules ko test mode mein rakhein.", "error");
+    }
+  } catch {
+    showToast("❌ URL reach nahi ho paya. Sahi https://...firebaseio.com URL check karein.", "error");
+  }
 }
 
 function saveShopSettingsForm(e) {
@@ -839,6 +1001,7 @@ function saveShopSettingsForm(e) {
     phone: document.getElementById("set_phone").value.trim(),
     upiId: document.getElementById("set_upi").value.trim(),
     address: document.getElementById("set_addr").value.trim(),
+    firebaseDbUrl: document.getElementById("set_firebaseDbUrl").value.trim().replace(/\/+$/, ""),
     freeMode: document.getElementById("set_freeMode").checked,
     rates: {
       ...Store.getShop().rates,
@@ -851,45 +1014,9 @@ function saveShopSettingsForm(e) {
   showToast("Shop settings saved!", "success");
 }
 
-function renderBillingView(el) {
-  el.innerHTML = `
-    <div class="card card-pad mb-3" style="background:linear-gradient(135deg,#18181B,#27272A);color:#fff;">
-      <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:12px;">
-        <div>
-          <span class="badge badge-orange">ACTIVE · FREE TRIAL</span>
-          <h2 style="margin:8px 0 4px;">24-Hour Free Trial (22 hours remaining)</h2>
-          <p class="text-xs" style="color:#A1A1AA;margin:0;">All pro tools — Print Studio, Auto Crop, BG Remover &amp; Templates — are unlocked.</p>
-        </div>
-        <div class="text-right">
-          <div class="text-xs" style="color:#FDBA8C;">Refer a shop &amp; earn</div>
-          <div style="font-size:24px;font-weight:800;">₹30 / referral</div>
-        </div>
-      </div>
-    </div>
-    <div class="grid-3">
-      <div class="pricing-card">
-        <div class="font-bold">Free Trial</div>
-        <div class="price-val">₹0</div>
-        <ul class="price-list"><li>24 hours full access</li><li>Unlimited QR orders</li></ul>
-        <button class="btn btn-outline w-full" disabled>Current Plan</button>
-      </div>
-      <div class="pricing-card">
-        <div class="font-bold">Monthly</div>
-        <div class="price-val">₹149 <span class="text-xs text-muted">/mo</span></div>
-        <ul class="price-list"><li>All tools &amp; templates</li><li>Direct UPI payments</li><li>WhatsApp support</li></ul>
-        <button class="btn btn-dark w-full" onclick="showToast('Monthly plan selected! Contact support or connect Razorpay in config.js.','success')">Choose Monthly</button>
-      </div>
-      <div class="pricing-card featured">
-        <span class="pricing-badge">BEST VALUE</span>
-        <div class="font-bold" style="color:var(--primary);">Yearly</div>
-        <div class="price-val">₹649 <span class="text-xs text-muted">/yr</span></div>
-        <ul class="price-list"><li>Save ₹1,139 per year</li><li>Priority auto-print</li><li>All pro tools unlocked</li></ul>
-        <button class="btn btn-primary w-full" onclick="showToast('Yearly plan selected!','success')">Choose Yearly</button>
-      </div>
-    </div>
-  `;
-}
-
+/* ==========================================================================
+   5. GUIDES VIEW
+   ========================================================================== */
 function renderGuidesView(el) {
   el.innerHTML = `
     <div class="grid-2">
@@ -914,35 +1041,12 @@ function renderGuidesView(el) {
         </ol>
       </div>
     </div>
-  `;
-}
 
-function renderTopShopsView(el) {
-  const shop = Store.getShop();
-  const shops = [
-    { rank: 1, name: "Sharma Digital Print & CSC", city: "Jaipur", orders: 412 },
-    { rank: 2, name: "Balaji Cyber Cafe & Photo Studio", city: "Sikar", orders: 368 },
-    { rank: 3, name: "Krishna E-Mitra & Xerox", city: "Alwar", orders: 295 },
-    { rank: 4, name: shop.name + " (Your Shop)", city: "Local Counter", orders: Store.getOrders().length }
-  ];
-  el.innerHTML = `
-    <div class="card card-pad">
-      <h2 style="margin:0 0 6px;">🏆 Top ScanSePrint Shops</h2>
-      <p class="text-xs text-muted mb-3">Shops completing the most QR print orders this month.</p>
-      <div class="flex-col gap-2">
-        ${shops.map(s => `
-          <div class="flex justify-between items-center" style="padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:${s.rank===4?'var(--primary-light)':'#fff'};">
-            <div class="flex items-center gap-3">
-              <span class="badge ${s.rank<=3?'badge-orange':'badge-dark'}">#${s.rank}</span>
-              <div>
-                <div class="font-bold text-sm">${s.name}</div>
-                <div class="text-xs text-muted">${s.city}</div>
-              </div>
-            </div>
-            <div class="font-bold text-sm">${s.orders} orders</div>
-          </div>
-        `).join("")}
-      </div>
+    <div class="card card-pad mt-3">
+      <span class="badge badge-green">WHATSAPP SUPPORT</span>
+      <h3 style="margin:10px 0 6px;">Koi bhi dikkat ho to seedhe sampark karein</h3>
+      <p class="text-sm text-secondary" style="margin:0 0 12px;">Setup, printer connection ya cloud sync mein madad ke liye WhatsApp karein.</p>
+      <a href="https://wa.me/916377625255" target="_blank" class="btn btn-primary btn-sm">💬 WhatsApp Support: 6377625255</a>
     </div>
   `;
 }

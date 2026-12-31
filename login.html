@@ -8,7 +8,7 @@
 </head>
 <body>
   <div class="top-announce">
-    Start your digital print shop — Try it free for 24 hours
+    100% Free Digital Print Shop — Create your shop QR in 30 seconds
   </div>
   <header class="landing-nav">
     <div class="container landing-nav-inner">
@@ -18,7 +18,7 @@
       </a>
       <div class="flex items-center gap-2">
         <a href="index.html" class="btn btn-ghost btn-sm">← Back to Home</a>
-        <a href="shop.html" class="btn btn-primary btn-sm">Free trial</a>
+        <a href="https://wa.me/916377625255" target="_blank" class="btn btn-outline btn-sm" style="color:var(--success);">💬 6377625255</a>
       </div>
     </div>
   </header>
@@ -26,18 +26,18 @@
   <main class="auth-wrapper">
     <!-- Left Value Prop -->
     <div>
-      <span class="eyebrow">● 24-HOUR FREE TRIAL · SHOP OWNER PANEL</span>
+      <span class="eyebrow">● 100% FREE FOREVER · SHOP OWNER PANEL</span>
       <h1 class="hero-title" style="font-size:clamp(30px,4vw,44px);">Create your<br /><span>shop QR code.</span></h1>
       <p class="hero-sub">
-        Try ScanSePrint free for 24 hours. Create your account, add your shop details and download your QR code. Current plans and prices are shown before paid checkout.
+        Create your free shop account, enter your own shop details and download your printable QR poster. Zero subscription, zero commission.
       </p>
 
       <div class="flex-col gap-2" style="max-width:440px;">
         <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:flex-start;">
           <span style="font-size:20px;">🎁</span>
           <div>
-            <div class="font-bold text-sm">24-Hour Free Trial</div>
-            <div class="text-xs text-muted">No payment needed. Choose a plan after trying the shop workflow.</div>
+            <div class="font-bold text-sm">100% Free — All Tools Included</div>
+            <div class="text-xs text-muted">Print Studio, Auto Crop, Background Remover &amp; Ready Templates unlocked free.</div>
           </div>
         </div>
         <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:flex-start;">
@@ -50,8 +50,8 @@
         <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:flex-start;">
           <span style="font-size:20px;">📋</span>
           <div>
-            <div class="font-bold text-sm">Print jobs</div>
-            <div class="text-xs text-muted">Review the file and what the customer asked for in one click.</div>
+            <div class="font-bold text-sm">Clean Blank Setup</div>
+            <div class="text-xs text-muted">Fill your own shop name, phone, rates &amp; UPI directly after signup.</div>
           </div>
         </div>
       </div>
@@ -60,96 +60,96 @@
     <!-- Right Auth Card -->
     <div class="auth-card">
       <h2 id="authTitle" style="margin:0 0 4px;font-size:22px;font-weight:800;">Sign in to your shop</h2>
-      <p id="authSubtitle" class="text-xs text-muted mb-3">Sign in to manage your existing shop QR and print jobs.</p>
+      <p id="authSubtitle" class="text-xs text-muted mb-3">Enter your registered email &amp; password to open your shop panel.</p>
 
       <div class="auth-tabs">
         <button id="tabSignup" class="auth-tab" onclick="switchAuthMode('signup')">Create account</button>
         <button id="tabSignin" class="auth-tab active" onclick="switchAuthMode('signin')">Sign in</button>
       </div>
 
-      <button type="button" class="btn btn-outline w-full" onclick="handleGoogleSignIn()" style="justify-content:flex-start;padding:10px 14px;">
-        <span style="width:24px;height:24px;border-radius:50%;background:#EA4335;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">G</span>
-        <div style="text-align:left;line-height:1.2;">
-          <div class="text-xs font-bold">Continue with Google</div>
-          <div style="font-size:10.5px;color:var(--text-muted);">Instant shop dashboard access</div>
-        </div>
-      </button>
-
-      <div class="divider">OR CONTINUE WITH EMAIL</div>
+      <div id="authErrorBox" class="hidden mb-3" style="background:var(--danger-bg);color:var(--danger);padding:10px 12px;border-radius:8px;font-size:12.5px;font-weight:600;"></div>
 
       <form id="authForm" onsubmit="handleAuthSubmit(event)">
         <div id="signupOnlyFields" class="hidden">
           <div class="form-group">
-            <label class="form-label">Your name / Shop name</label>
-            <input type="text" id="authName" class="form-control" placeholder="e.g. Akash Yadav" />
+            <label class="form-label">Shop / Owner Name *</label>
+            <input type="text" id="authName" class="form-control" placeholder="Apni dukaan ya apna naam likhein" />
           </div>
           <div class="form-group">
             <label class="form-label">WhatsApp number (optional)</label>
-            <input type="tel" id="authPhone" class="form-control" placeholder="98765 43210" />
-            <div class="text-xs text-muted mt-1">Only used to help set up your shop if you ask.</div>
+            <input type="tel" id="authPhone" class="form-control" placeholder="10-digit mobile number" />
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Email address</label>
+          <label class="form-label">Email address *</label>
           <input type="email" id="authEmail" class="form-control" placeholder="you@example.com" required />
         </div>
 
         <div class="form-group">
-          <label class="form-label">Password</label>
-          <input type="password" id="authPassword" class="form-control" placeholder="••••••••" required />
-        </div>
-
-        <div id="forgotRow" class="flex justify-between items-center mb-3">
-          <span class="text-xs text-muted">Demo mode works offline</span>
-          <a href="#" class="text-xs font-semibold" style="color:var(--primary);" onclick="showToast('Password reset link sent to your email!','success');return false;">Forgot password?</a>
+          <label class="form-label">Password *</label>
+          <input type="password" id="authPassword" class="form-control" placeholder="Min 4 characters" minlength="4" required />
         </div>
 
         <button type="submit" id="authSubmitBtn" class="btn btn-primary w-full btn-lg">Sign in</button>
       </form>
 
       <p class="text-xs text-muted text-center mt-3" style="margin-bottom:0;">
-        Need help setting up your shop? <a href="shop.html" style="color:var(--primary);font-weight:700;">View shop panel</a>
+        Help chahiye? <a href="https://wa.me/916377625255" target="_blank" style="color:var(--success);font-weight:700;">WhatsApp Support: 6377625255</a>
       </p>
     </div>
   </main>
 
   <script src="config.js"></script>
   <script>
+    // If already logged in, redirect to shop.html
+    if (Store.getSession()) {
+      location.href = "shop.html";
+    }
+
     let currentMode = new URLSearchParams(location.search).get("mode") === "signup" ? "signup" : "signin";
     switchAuthMode(currentMode);
 
     function switchAuthMode(mode) {
       currentMode = mode;
+      document.getElementById("authErrorBox").classList.add("hidden");
       document.getElementById("tabSignup").classList.toggle("active", mode === "signup");
       document.getElementById("tabSignin").classList.toggle("active", mode === "signin");
       document.getElementById("signupOnlyFields").classList.toggle("hidden", mode !== "signup");
-      document.getElementById("forgotRow").classList.toggle("hidden", mode === "signup");
-      document.getElementById("authTitle").textContent = mode === "signup" ? "Start your 24-hour free trial" : "Sign in to your shop";
+      document.getElementById("authName").required = (mode === "signup");
+      document.getElementById("authTitle").textContent = mode === "signup" ? "Create your free shop account" : "Sign in to your shop";
       document.getElementById("authSubtitle").textContent = mode === "signup"
-        ? "No payment needed. Create your shop QR and test the full workflow."
-        : "Sign in to manage your existing shop QR and print jobs.";
-      document.getElementById("authSubmitBtn").textContent = mode === "signup" ? "Start free trial" : "Sign in";
+        ? "Apni dukaan ka account banayein — sabhi tools 100% free hain."
+        : "Apne registered email aur password se login karein.";
+      document.getElementById("authSubmitBtn").textContent = mode === "signup" ? "Create free account" : "Sign in";
     }
 
-    function handleGoogleSignIn() {
-      const shop = Store.getShop();
-      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify({ name: shop.owner, email: shop.email, loggedInAt: Date.now() }));
-      showToast("Signed in with Google! Redirecting...", "success");
-      setTimeout(() => { location.href = "shop.html"; }, 500);
+    function showAuthError(msg) {
+      const box = document.getElementById("authErrorBox");
+      box.textContent = msg;
+      box.classList.remove("hidden");
     }
 
     function handleAuthSubmit(e) {
       e.preventDefault();
+      document.getElementById("authErrorBox").classList.add("hidden");
       const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
       const name = document.getElementById("authName").value.trim();
       const phone = document.getElementById("authPhone").value.trim();
-      if (currentMode === "signup" && name) {
-        Store.saveShop({ name, owner: name, email, phone: phone || Store.getShop().phone });
+
+      if (currentMode === "signup") {
+        if (!name) return showAuthError("Kripya apni dukaan ya apna naam likhein.");
+        const res = Store.registerAccount({ name, email, phone, password });
+        if (!res.ok) return showAuthError(res.error);
+        showToast("Account ban gaya! Shop panel khul raha hai...", "success");
+        setTimeout(() => { location.href = "shop.html"; }, 400);
+      } else {
+        const res = Store.loginAccount({ email, password });
+        if (!res.ok) return showAuthError(res.error);
+        showToast("Login successful!", "success");
+        setTimeout(() => { location.href = "shop.html"; }, 350);
       }
-      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify({ email, loggedInAt: Date.now() }));
-      showToast("Welcome to ScanSePrint!", "success");
-      setTimeout(() => { location.href = "shop.html"; }, 450);
     }
   </script>
 </body>

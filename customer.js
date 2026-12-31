@@ -1,48 +1,64 @@
 /* ==========================================================================
-   ScanSePrint / PrintDwar Pro — Customer Self-Service Portal (js/customer.js)
-   Matches Video 2 verbatim:
-   1. General PDF/Photo Upload -> Settings -> Live A4 Preview (Original/Saaf/B&W)
-   2. Aadhaar / PAN Card Flow -> Front -> Back -> Exact 85.6x54mm A4 Side-by-Side
-   3. Passport Photo Flow -> Photo -> Auto BG Removal & Rang -> Size & Qty -> Check
-   4. Quick Resume / Biodata -> Live A4 Preview -> Send
-   5. Live Token + Pickup Code + Real-time 3-step status sync with shop.html!
+   ScanSePrint / PrintDwar Pro — Customer Self-Service Portal (customer.js)
+   v3.0 Upgrades:
+   1. Real Automatic Aadhaar/PAN Card Edge Detection + Auto-Landscape Rotate
+   2. Interactive Touch-Friendly 4-Corner Crop Adjustment ("Kone theek karein")
+   3. Illumination-Normalized "Saaf Scan" & "B&W Scan" for crisp white cards
+   4. Exact ISO/IEC 7810 ID-1 (85.6 × 54 mm) Side-by-Side A4 Placement
+   5. Live Cross-Device Order Sync (Local + Firebase RTDB via QR URL ?db=...)
    ========================================================================== */
 
 const CustomerApp = {
   state: {
-    mode: "home", // 'home' | 'general_settings' | 'general_preview' | 'id_front' | 'id_back' | 'id_both' | 'id_preview' | 'pp_photo' | 'pp_rang' | 'pp_size' | 'pp_preview' | 'quick_bio' | 'sent'
+    shopId: "",
+    mode: "home",
     fileName: "",
     origImg: null,
-    colorMode: "Colour", // 'Black & white' | 'Colour'
+    colorMode: "Colour",
     copies: 1,
     paperSize: "A4 portrait",
     sides: "Single-sided",
-    scanFilter: "original", // 'original' | 'saaf' | 'bw'
+    scanFilter: "original",
     previewDataUrl: "",
-    // ID Card Flow
-    idFrontImg: null,
-    idBackImg: null,
+    // ID Card Flow (Raw image + detected/adjusted 4 corners + clean warped canvases)
+    idFrontRawImg: null,
+    idBackRawImg: null,
+    idFrontCorners: null,
+    idBackCorners: null,
     idFrontRot: 0,
     idBackRot: 0,
+    idFrontWarpedCanvas: null,
+    idBackWarpedCanvas: null,
+    idFrontCleanUrl: "",
+    idBackCleanUrl: "",
+    // Interactive Crop Modal state
+    cropSide: "front",
+    cropDraftCorners: null,
+    cropDraggingIdx: -1,
     // Passport Flow
     ppOrigImg: null,
     ppCutoutCanvas: null,
     ppBgColor: "#FFFFFF",
     ppZoom: 1,
-    ppSizeKey: "35x45", // '35x45' | '4x6' | '30x38'
+    ppSizeKey: "35x45",
     ppCount: 12,
     ppCutLines: true,
     ppSheets: 1,
     // Sent Order Tracking
-    activeOrderId: null
+    activeOrderId: null,
+    statusPollTimer: null
   },
 
   init() {
-    const shop = Store.getShop();
-    const urlShop = new URLSearchParams(location.search).get("shop");
-    document.getElementById("custShopName").textContent = urlShop || shop.name;
+    const params = new URLSearchParams(location.search);
+    const urlShopId = params.get("shopId");
+    const urlShopName = params.get("shop");
+    this.state.shopId = urlShopId || Store.getActiveShopId();
 
-    // Live real-time sync with Shop Dashboard!
+    const shop = Store.getShop(this.state.shopId);
+    document.getElementById("custShopName").textContent = urlShopName || shop.name || "Print Shop";
+
+    // Live real-time sync with Shop Dashboard (same device)
     Store.onEvent((evt) => {
       if (this.state.mode === "sent" && this.state.activeOrderId) {
         if (evt.type === "ORDER_STATUS_CHANGED" || evt.type === "ORDERS_UPDATED") {
@@ -51,6 +67,7 @@ const CustomerApp = {
       }
     });
 
+    this.initCropCanvasListeners();
     this.render();
   },
 
@@ -71,6 +88,10 @@ const CustomerApp = {
   render() {
     const el = document.getElementById("custView");
     const m = this.state.mode;
+    if (m !== "sent" && this.state.statusPollTimer) {
+      clearInterval(this.state.statusPollTimer);
+      this.state.statusPollTimer = null;
+    }
     if (m === "home") this.renderHome(el);
     else if (m === "general_settings") this.renderGeneralSettings(el);
     else if (m === "general_preview") this.renderPreviewScreen(el, "general");
@@ -86,7 +107,6 @@ const CustomerApp = {
     else if (m === "sent") this.renderSentTracker(el);
   },
 
-  /* ---------- STEPPER HEADER ---------- */
   stepperHTML(steps, activeIdx) {
     return `
       <div class="stepper">
@@ -100,7 +120,7 @@ const CustomerApp = {
     `;
   },
 
-  /* ---------- 1. HOME SCREEN (Matches Video 2 00:04) ---------- */
+  /* ---------- 1. HOME SCREEN ---------- */
   renderHome(el) {
     this.setStepBadge("Step 1 / 3");
     el.innerHTML = `
@@ -123,7 +143,7 @@ const CustomerApp = {
             <button class="quick-flow-card" onclick="CustomerApp.startIdFlow()">
               <div class="flex items-center gap-2">
                 <span style="font-size:22px;">🪪</span>
-                <div><div class="font-bold text-sm">Aadhaar / PAN card</div><div class="text-xs text-muted">Front + Back A4 par</div></div>
+                <div><div class="font-bold text-sm">Aadhaar / PAN card</div><div class="text-xs text-muted">Auto-crop + Saaf A4</div></div>
               </div>
               <span class="text-muted">›</span>
             </button>
@@ -145,13 +165,13 @@ const CustomerApp = {
         </div>
 
         <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:10px 12px;font-size:12px;color:#166534;margin-top:16px;">
-          🔒 Aapki file encrypted save hoti hai aur 24 ghante mein apne aap delete ho jaati hai.
+          🔒 Aapki file surakshit tarike se sirf print counter par jaati hai aur 24 ghante mein delete ho jaati hai.
         </div>
       </div>
     `;
   },
 
-  /* ---------- GENERAL FILE UPLOAD -> SETTINGS -> PREVIEW ---------- */
+  /* ---------- GENERAL FILE UPLOAD ---------- */
   onGeneralFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -169,7 +189,6 @@ const CustomerApp = {
         };
         img.src = ev.target.result;
       } else {
-        // PDF placeholder preview canvas
         const c = document.createElement("canvas");
         c.width = 595; c.height = 842;
         const ctx = c.getContext("2d");
@@ -254,12 +273,11 @@ const CustomerApp = {
     const img = this.state.origImg;
     if (!img) return;
     const c = document.createElement("canvas");
-    c.width = 794; c.height = 1123; // A4 @ 96dpi
+    c.width = 794; c.height = 1123;
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Draw centered with clean margin
     const pad = 36;
     const scale = Math.min((c.width - pad * 2) / img.naturalWidth, (c.height - pad * 2) / img.naturalHeight);
     const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
@@ -275,13 +293,21 @@ const CustomerApp = {
     this.state.previewDataUrl = c.toDataURL("image/jpeg", 0.9);
   },
 
-  /* ---------- 2. AADHAAR / PAN CARD FLOW (Matches Video 2 00:55 - 02:13) ---------- */
+  /* ==========================================================================
+     2. UPGRADED AADHAAR / PAN CARD FLOW (Auto-Crop + Auto-Rotate + Saaf Scan)
+     ========================================================================== */
   startIdFlow() {
-    this.state.idFrontImg = null;
-    this.state.idBackImg = null;
+    this.state.idFrontRawImg = null;
+    this.state.idBackRawImg = null;
+    this.state.idFrontCorners = null;
+    this.state.idBackCorners = null;
     this.state.idFrontRot = 0;
     this.state.idBackRot = 0;
-    this.state.fileName = "id-card-front-back.pdf";
+    this.state.idFrontWarpedCanvas = null;
+    this.state.idBackWarpedCanvas = null;
+    this.state.idFrontCleanUrl = "";
+    this.state.idBackCleanUrl = "";
+    this.state.fileName = "aadhaar-pan-a4.pdf";
     this.state.scanFilter = "saaf";
     this.state.colorMode = "Colour";
     this.state.copies = 1;
@@ -289,37 +315,128 @@ const CustomerApp = {
     this.render();
   },
 
+  onIdUpload(e, side) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    showToast("✨ Card auto-crop aur saaf ho raha hai...");
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const autoCorners = ImageUtils.detectCardCorners(img);
+        if (side === "front") {
+          this.state.idFrontRawImg = img;
+          this.state.idFrontCorners = autoCorners;
+          this.state.idFrontRot = 0;
+          this.processIdCard("front");
+        } else {
+          this.state.idBackRawImg = img;
+          this.state.idBackCorners = autoCorners;
+          this.state.idBackRot = 0;
+          this.processIdCard("back");
+        }
+        this.render();
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  },
+
+  // Warps 4 corners, auto-rotates vertical card photos to landscape, applies user rotation, & creates crisp Saaf preview
+  processIdCard(side) {
+    const isFront = side === "front";
+    const rawImg = isFront ? this.state.idFrontRawImg : this.state.idBackRawImg;
+    const corners = isFront ? this.state.idFrontCorners : this.state.idBackCorners;
+    const extraRot = isFront ? this.state.idFrontRot : this.state.idBackRot;
+    if (!rawImg || !corners) return;
+
+    const sw = rawImg.naturalWidth || rawImg.width;
+    const sh = rawImg.naturalHeight || rawImg.height;
+    const topW = Math.hypot((corners[1].x - corners[0].x) * sw, (corners[1].y - corners[0].y) * sh);
+    const leftH = Math.hypot((corners[3].x - corners[0].x) * sw, (corners[3].y - corners[0].y) * sh);
+
+    // If card photo was taken vertically (portrait), warp tall then auto-rotate 90° to landscape!
+    const isPortraitCard = leftH > topW * 1.12;
+    const warpW = isPortraitCard ? 540 : 856;
+    const warpH = isPortraitCard ? 856 : 540;
+    const warped = ImageUtils.perspectiveWarp(rawImg, corners, warpW, warpH);
+
+    // Normalize to landscape 856 x 540 + apply user's manual rotation
+    const totalRot = ((isPortraitCard ? 90 : 0) + extraRot) % 360;
+    const finalC = document.createElement("canvas");
+    finalC.width = 856;
+    finalC.height = 540;
+    const fCtx = finalC.getContext("2d");
+    fCtx.fillStyle = "#FFFFFF";
+    fCtx.fillRect(0, 0, finalC.width, finalC.height);
+    fCtx.save();
+    fCtx.translate(finalC.width / 2, finalC.height / 2);
+    fCtx.rotate((totalRot * Math.PI) / 180);
+    if (totalRot === 90 || totalRot === 270) {
+      fCtx.drawImage(warped, -finalC.height / 2, -finalC.width / 2, finalC.height, finalC.width);
+    } else {
+      fCtx.drawImage(warped, -finalC.width / 2, -finalC.height / 2, finalC.width, finalC.height);
+    }
+    fCtx.restore();
+
+    // Generate clean Saaf-scanned preview image for the step card
+    const cleanC = document.createElement("canvas");
+    cleanC.width = finalC.width;
+    cleanC.height = finalC.height;
+    cleanC.getContext("2d").drawImage(finalC, 0, 0);
+    ImageUtils.applyScanFilter(cleanC, "saaf");
+    const cleanUrl = cleanC.toDataURL("image/jpeg", 0.92);
+
+    if (isFront) {
+      this.state.idFrontWarpedCanvas = finalC;
+      this.state.idFrontCleanUrl = cleanUrl;
+    } else {
+      this.state.idBackWarpedCanvas = finalC;
+      this.state.idBackCleanUrl = cleanUrl;
+    }
+  },
+
+  rotateId(side) {
+    if (side === "front") this.state.idFrontRot = (this.state.idFrontRot + 90) % 360;
+    else this.state.idBackRot = (this.state.idBackRot + 90) % 360;
+    this.processIdCard(side);
+    this.render();
+  },
+
   renderIdStep(el, side) {
     this.setStepBadge("Step 1 / 3");
     const isFront = side === "front";
-    const img = isFront ? this.state.idFrontImg : this.state.idBackImg;
+    const cleanUrl = isFront ? this.state.idFrontCleanUrl : this.state.idBackCleanUrl;
+
     el.innerHTML = `
       ${this.stepperHTML(["Front", "Back", "A4"], isFront ? 0 : 1)}
       <div class="card card-pad">
         <div class="flex justify-between items-center mb-2">
-          <h3 style="margin:0;font-size:17px;">${isFront ? "Card ke aage wale hisse (front) ki photo lein" : "Ab card palat kar peeche (back) ki photo lein"}</h3>
+          <h3 style="margin:0;font-size:17px;">${isFront ? "Card ke aage (Front) ki photo lein" : "Ab card palat kar peeche (Back) ki photo lein"}</h3>
           <button class="btn btn-ghost btn-xs" onclick="CustomerApp.state.mode='home';CustomerApp.render();">✕</button>
         </div>
-        <p class="text-xs text-muted mb-3">Card ko kisi saaf jagah par rakhein. Poora card photo mein aana chahiye.</p>
+        <p class="text-xs text-muted mb-3">Card apne aap crop aur saaf ho jayega. Zaroorat ho to "Kone theek karein" se adjust kar sakte hain.</p>
 
-        ${img ? `
-          <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;margin-bottom:14px;">
-            <img src="${img.src}" style="max-height:200px;margin:0 auto;border-radius:6px;transform:rotate(${isFront?this.state.idFrontRot:this.state.idBackRot}deg);" />
-            <div class="mt-2"><span class="badge badge-green">✓ ${isFront ? 'Front' : 'Back'} ready</span></div>
+        ${cleanUrl ? `
+          <div style="background:#F4F4F5;border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;margin-bottom:12px;">
+            <img src="${cleanUrl}" style="max-height:195px;margin:0 auto;border-radius:6px;box-shadow:var(--shadow-sm);background:#fff;" alt="Cropped card" />
+            <div class="mt-2"><span class="badge badge-green">✓ ${isFront ? 'Front' : 'Back'} Auto-Cropped &amp; Saaf Ready</span></div>
           </div>
-          <div class="flex gap-2 mb-3">
-            <button class="btn btn-outline btn-xs" style="flex:1;" onclick="CustomerApp.rotateId('${side}')">↻ Ghumayein</button>
-            <button class="btn btn-outline btn-xs" style="flex:1;" onclick="document.getElementById('idFileInput').click()">Dobara lein</button>
+          <div class="grid-3 mb-3" style="gap:6px;">
+            <button class="btn btn-outline btn-xs" onclick="CustomerApp.openCropModal('${side}')">✂️ Kone theek karein</button>
+            <button class="btn btn-outline btn-xs" onclick="CustomerApp.rotateId('${side}')">↻ Ghumayein</button>
+            <button class="btn btn-outline btn-xs" onclick="document.getElementById('idFileInput').click()">🔄 Dobara lein</button>
           </div>
           ${isFront ? `
-            <button class="btn btn-primary w-full" onclick="CustomerApp.state.mode='id_back';CustomerApp.render();">Haan, back ki photo lein →</button>
-            <button class="btn btn-outline w-full mt-2 btn-sm" onclick="CustomerApp.buildIdA4Canvas();CustomerApp.state.mode='id_preview';CustomerApp.render();">Nahi, sirf front print karein</button>
+            <button class="btn btn-primary w-full" onclick="CustomerApp.state.mode='id_back';CustomerApp.render();">Haan, Back ki photo lein →</button>
+            <button class="btn btn-outline w-full mt-2 btn-sm" onclick="CustomerApp.buildIdA4Canvas();CustomerApp.state.mode='id_preview';CustomerApp.render();">Nahi, sirf Front print karein</button>
           ` : `
             <button class="btn btn-primary w-full" onclick="CustomerApp.state.mode='id_both';CustomerApp.render();">Dono taraf dekhein →</button>
           `}
         ` : `
           <div class="flex gap-2">
-            <button class="btn btn-primary" style="flex:1;" onclick="document.getElementById('idCamInput').click()">📷 Photo lein</button>
+            <button class="btn btn-primary" style="flex:1;" onclick="document.getElementById('idCamInput').click()">📷 Camera se photo</button>
             <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('idFileInput').click()">🖼️ Gallery se chunein</button>
           </div>
           ${!isFront ? `<button class="btn btn-ghost btn-xs w-full mt-3" onclick="CustomerApp.buildIdA4Canvas();CustomerApp.state.mode='id_preview';CustomerApp.render();">← Back rehne dein (sirf front)</button>` : ""}
@@ -330,42 +447,22 @@ const CustomerApp = {
     `;
   },
 
-  onIdUpload(e, side) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        if (side === "front") this.state.idFrontImg = img;
-        else { this.state.idBackImg = img; this.state.mode = "id_both"; }
-        this.render();
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  },
-
-  rotateId(side) {
-    if (side === "front") this.state.idFrontRot = (this.state.idFrontRot + 90) % 360;
-    else this.state.idBackRot = (this.state.idBackRot + 90) % 360;
-    this.render();
-  },
-
   renderIdBoth(el) {
     this.setStepBadge("Step 1 / 3");
     el.innerHTML = `
       ${this.stepperHTML(["Front", "Back", "A4"], 2)}
       <div class="card card-pad">
-        <h3 style="margin:0 0 12px;font-size:18px;">Dono taraf ready ✓</h3>
+        <h3 style="margin:0 0 12px;font-size:18px;">Dono taraf Auto-Cropped &amp; Saaf Ready ✓</h3>
         <div class="grid-2 mb-3">
           <div class="card" style="padding:10px;text-align:center;">
-            <img src="${this.state.idFrontImg.src}" style="height:110px;margin:0 auto;object-fit:contain;transform:rotate(${this.state.idFrontRot}deg);" />
+            <img src="${this.state.idFrontCleanUrl}" style="height:105px;margin:0 auto;object-fit:contain;border-radius:4px;" />
             <div class="text-xs font-bold mt-2" style="color:var(--success);">✓ Front ready</div>
+            <button class="btn btn-ghost btn-xs mt-1" onclick="CustomerApp.openCropModal('front')">✂️ Crop badlein</button>
           </div>
           <div class="card" style="padding:10px;text-align:center;">
-            <img src="${this.state.idBackImg.src}" style="height:110px;margin:0 auto;object-fit:contain;transform:rotate(${this.state.idBackRot}deg);" />
+            <img src="${this.state.idBackCleanUrl}" style="height:105px;margin:0 auto;object-fit:contain;border-radius:4px;" />
             <div class="text-xs font-bold mt-2" style="color:var(--success);">✓ Back ready</div>
+            <button class="btn btn-ghost btn-xs mt-1" onclick="CustomerApp.openCropModal('back')">✂️ Crop badlein</button>
           </div>
         </div>
         <button class="btn btn-primary w-full btn-lg" onclick="CustomerApp.buildIdA4Canvas();CustomerApp.state.mode='id_preview';CustomerApp.render();">A4 par dono taraf dekhein →</button>
@@ -373,9 +470,135 @@ const CustomerApp = {
     `;
   },
 
+  /* ---------- Interactive 4-Corner Touch/Mouse Cropper ---------- */
+  openCropModal(side) {
+    const rawImg = side === "front" ? this.state.idFrontRawImg : this.state.idBackRawImg;
+    const corners = side === "front" ? this.state.idFrontCorners : this.state.idBackCorners;
+    if (!rawImg || !corners) return;
+
+    this.state.cropSide = side;
+    this.state.cropDraftCorners = corners.map(p => ({ x: p.x, y: p.y }));
+    document.getElementById("custCropModal").classList.remove("hidden");
+    setTimeout(() => this.drawCropOverlay(), 30);
+  },
+
+  closeCropModal() {
+    document.getElementById("custCropModal").classList.add("hidden");
+  },
+
+  resetAutoCorners() {
+    const rawImg = this.state.cropSide === "front" ? this.state.idFrontRawImg : this.state.idBackRawImg;
+    if (!rawImg) return;
+    this.state.cropDraftCorners = ImageUtils.detectCardCorners(rawImg);
+    this.drawCropOverlay();
+  },
+
+  applyManualCrop() {
+    const side = this.state.cropSide;
+    if (side === "front") this.state.idFrontCorners = this.state.cropDraftCorners.map(p => ({ ...p }));
+    else this.state.idBackCorners = this.state.cropDraftCorners.map(p => ({ ...p }));
+    this.processIdCard(side);
+    this.closeCropModal();
+    this.render();
+    showToast("✓ Card crop & saaf update ho gaya!", "success");
+  },
+
+  drawCropOverlay() {
+    const c = document.getElementById("custCropCanvas");
+    const rawImg = this.state.cropSide === "front" ? this.state.idFrontRawImg : this.state.idBackRawImg;
+    const pts = this.state.cropDraftCorners;
+    if (!c || !rawImg || !pts) return;
+
+    const maxW = 460, maxH = 420;
+    const scale = Math.min(maxW / rawImg.naturalWidth, maxH / rawImg.naturalHeight, 1);
+    c.width = Math.round(rawImg.naturalWidth * scale);
+    c.height = Math.round(rawImg.naturalHeight * scale);
+
+    const ctx = c.getContext("2d");
+    ctx.drawImage(rawImg, 0, 0, c.width, c.height);
+
+    // Dim outside area slightly
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Highlight selected card polygon
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const px = p.x * c.width, py = p.y * c.height;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(rawImg, 0, 0, c.width, c.height);
+    ctx.restore();
+
+    // Draw bright orange polygon border
+    ctx.strokeStyle = "#E85D26";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const px = p.x * c.width, py = p.y * c.height;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.stroke();
+
+    // Draw 4 draggable corner handles
+    pts.forEach((p, i) => {
+      const px = p.x * c.width, py = p.y * c.height;
+      ctx.beginPath();
+      ctx.arc(px, py, 14, 0, Math.PI * 2);
+      ctx.fillStyle = "#E85D26";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.stroke();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(i + 1), px, py);
+    });
+  },
+
+  initCropCanvasListeners() {
+    const c = document.getElementById("custCropCanvas");
+    if (!c) return;
+    const getPos = (e) => {
+      const rect = c.getBoundingClientRect();
+      return {
+        x: Math.min(0.99, Math.max(0.01, (e.clientX - rect.left) / rect.width)),
+        y: Math.min(0.99, Math.max(0.01, (e.clientY - rect.top) / rect.height))
+      };
+    };
+    c.addEventListener("pointerdown", (e) => {
+      if (!this.state.cropDraftCorners) return;
+      const pos = getPos(e);
+      let best = -1, bestDist = 0.12;
+      this.state.cropDraftCorners.forEach((p, idx) => {
+        const d = Math.hypot(p.x - pos.x, p.y - pos.y);
+        if (d < bestDist) { bestDist = d; best = idx; }
+      });
+      if (best !== -1) {
+        this.state.cropDraggingIdx = best;
+        c.setPointerCapture(e.pointerId);
+      }
+    });
+    c.addEventListener("pointermove", (e) => {
+      if (this.state.cropDraggingIdx === -1) return;
+      const pos = getPos(e);
+      this.state.cropDraftCorners[this.state.cropDraggingIdx] = pos;
+      this.drawCropOverlay();
+    });
+    const endDrag = () => { this.state.cropDraggingIdx = -1; };
+    c.addEventListener("pointerup", endDrag);
+    c.addEventListener("pointercancel", endDrag);
+  },
+
   buildIdA4Canvas() {
-    // Exact ISO/IEC 7810 ID-1 real size: 85.6 × 54 mm placed side-by-side on A4 (210 × 297 mm)
-    const pxPerMm = 3.8; // ~798 × 1128px crisp A4
+    // Exact ISO/IEC 7810 ID-1 real size: 85.6 × 54 mm side-by-side on A4 (210 × 297 mm)
+    const pxPerMm = 3.8;
     const c = document.createElement("canvas");
     c.width = Math.round(210 * pxPerMm);
     c.height = Math.round(297 * pxPerMm);
@@ -385,18 +608,15 @@ const CustomerApp = {
 
     const cardW = Math.round(85.6 * pxPerMm);
     const cardH = Math.round(54 * pxPerMm);
-    const drawCard = (img, rot, x, y) => {
-      if (!img) return;
+    const drawCard = (warpedCanvas, x, y) => {
+      if (!warpedCanvas) return;
       const tmp = document.createElement("canvas");
-      tmp.width = cardW; tmp.height = cardH;
+      tmp.width = cardW;
+      tmp.height = cardH;
       const tCtx = tmp.getContext("2d");
       tCtx.fillStyle = "#FFFFFF";
       tCtx.fillRect(0, 0, cardW, cardH);
-      tCtx.save();
-      tCtx.translate(cardW / 2, cardH / 2);
-      tCtx.rotate((rot * Math.PI) / 180);
-      tCtx.drawImage(img, -cardW / 2, -cardH / 2, cardW, cardH);
-      tCtx.restore();
+      tCtx.drawImage(warpedCanvas, 0, 0, cardW, cardH);
 
       const effFilter = this.state.colorMode === "Black & white" && this.state.scanFilter === "original"
         ? "grayscale" : this.state.scanFilter;
@@ -410,14 +630,14 @@ const CustomerApp = {
 
     const startX = Math.round(14 * pxPerMm);
     const startY = Math.round(18 * pxPerMm);
-    drawCard(this.state.idFrontImg, this.state.idFrontRot, startX, startY);
-    if (this.state.idBackImg) {
-      drawCard(this.state.idBackImg, this.state.idBackRot, startX + cardW + Math.round(10 * pxPerMm), startY);
+    drawCard(this.state.idFrontWarpedCanvas, startX, startY);
+    if (this.state.idBackWarpedCanvas) {
+      drawCard(this.state.idBackWarpedCanvas, startX + cardW + Math.round(10 * pxPerMm), startY);
     }
     this.state.previewDataUrl = c.toDataURL("image/jpeg", 0.92);
   },
 
-  /* ---------- 3. PASSPORT PHOTO FLOW (Matches Video 2 02:21 - 03:03) ---------- */
+  /* ---------- 3. PASSPORT PHOTO FLOW ---------- */
   startPassportFlow() {
     this.state.ppOrigImg = null;
     this.state.ppCutoutCanvas = null;
@@ -441,7 +661,7 @@ const CustomerApp = {
           <h3 style="margin:0;font-size:18px;">Apni photo dein</h3>
           <button class="btn btn-ghost btn-xs" onclick="CustomerApp.state.mode='home';CustomerApp.render();">✕</button>
         </div>
-        <p class="text-xs text-muted mb-4">Photo mein sirf ek insaan ho, chehra saamne aur saaf ho. Peeche kuch bhi ho, aap aage naya background colour badal sakte hain.</p>
+        <p class="text-xs text-muted mb-4">Photo mein sirf ek insaan ho, chehra saamne aur saaf ho. Aage aap background colour badal sakte hain.</p>
         <div class="flex gap-2">
           <button class="btn btn-primary" style="flex:1;" onclick="document.getElementById('ppCamInput').click()">📷 Photo lein</button>
           <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('ppFileInput').click()">🖼️ Gallery se chunein</button>
@@ -486,12 +706,10 @@ const CustomerApp = {
         <div class="text-center mb-3">
           <canvas id="ppSingleCanvas" width="210" height="270" style="border-radius:10px;border:2px solid var(--border);margin:0 auto;box-shadow:var(--shadow-sm);"></canvas>
         </div>
-
         <div class="form-group">
           <label class="form-label flex justify-between"><span>Chhota</span><span>Zoom</span><span>Bada</span></label>
           <input type="range" class="w-full" min="0.85" max="1.6" step="0.05" value="${this.state.ppZoom}" oninput="CustomerApp.state.ppZoom=Number(this.value);CustomerApp.drawPpSingle();" />
         </div>
-
         <label class="form-label">Background ka rang</label>
         <div class="grid-3 mb-4" style="gap:8px;">
           ${bgColors.map(c => `
@@ -501,7 +719,6 @@ const CustomerApp = {
             </button>
           `).join("")}
         </div>
-
         <div class="flex gap-2">
           <button class="btn btn-outline" onclick="CustomerApp.state.mode='pp_photo';CustomerApp.render();">Photo badlein</button>
           <button class="btn btn-primary" style="flex:1;" onclick="CustomerApp.state.mode='pp_size';CustomerApp.render();">Aage badhein →</button>
@@ -543,17 +760,14 @@ const CustomerApp = {
             </button>
           `).join("")}
         </div>
-
         <label class="form-label">Kitni photo chahiye?</label>
         <div class="option-chip-group mb-3">
           ${qtys.map(q => `<button class="option-chip ${this.state.ppCount===q?'active':''}" onclick="CustomerApp.state.ppCount=${q};CustomerApp.render();">${q}</button>`).join("")}
         </div>
-
         <label class="flex items-center gap-2 text-xs font-semibold mb-4" style="cursor:pointer;">
           <input type="checkbox" ${this.state.ppCutLines?'checked':''} onchange="CustomerApp.state.ppCutLines=this.checked" />
           <span>Kaatne ke liye har photo ke chaaron taraf line</span>
         </label>
-
         <div class="flex gap-2">
           <button class="btn btn-outline" onclick="CustomerApp.state.mode='pp_rang';CustomerApp.render();">← Peeche</button>
           <button class="btn btn-primary" style="flex:1;" onclick="CustomerApp.buildPassportSheetCanvas();CustomerApp.state.mode='pp_preview';CustomerApp.render();">${this.state.ppCount} photo · Aage badhein →</button>
@@ -575,7 +789,6 @@ const CustomerApp = {
     const pw = Math.round(dims.w * pxPerMm), ph = Math.round(dims.h * pxPerMm);
     const gap = Math.round(4 * pxPerMm), margin = Math.round(10 * pxPerMm);
 
-    // Prepare single cropped composite photo
     const single = document.createElement("canvas");
     single.width = pw; single.height = ph;
     const sCtx = single.getContext("2d");
@@ -602,7 +815,7 @@ const CustomerApp = {
     this.state.previewDataUrl = c.toDataURL("image/jpeg", 0.92);
   },
 
-  /* ---------- 4. QUICK RESUME / BIODATA ON PHONE ---------- */
+  /* ---------- 4. QUICK RESUME / BIODATA ---------- */
   renderQuickBio(el) {
     this.setStepBadge("Step 1 / 3");
     el.innerHTML = `
@@ -615,10 +828,10 @@ const CustomerApp = {
           <div class="form-group"><label class="form-label">Document Type</label>
             <select id="qb_type" class="form-control"><option value="MARRIAGE BIODATA">Marriage Biodata</option><option value="RESUME / CV">Resume / CV</option></select>
           </div>
-          <div class="form-group"><label class="form-label">Full Name</label><input id="qb_name" class="form-control" required placeholder="e.g. Rohit Kumar" /></div>
-          <div class="form-group"><label class="form-label">Father's Name / Qualification</label><input id="qb_sub" class="form-control" required placeholder="e.g. B.Com · RS-CIT" /></div>
-          <div class="form-group"><label class="form-label">Mobile &amp; Address</label><input id="qb_addr" class="form-control" required placeholder="e.g. 98XXXXXX21 · Jaipur" /></div>
-          <div class="form-group"><label class="form-label">Other Details (DOB, Experience, Skills)</label><textarea id="qb_more" class="form-control" placeholder="Likhein..."></textarea></div>
+          <div class="form-group"><label class="form-label">Full Name</label><input id="qb_name" class="form-control" required placeholder="Apna poora naam likhein" /></div>
+          <div class="form-group"><label class="form-label">Father's Name / Qualification</label><input id="qb_sub" class="form-control" required placeholder="Qualification ya pita ka naam" /></div>
+          <div class="form-group"><label class="form-label">Mobile &amp; Address</label><input id="qb_addr" class="form-control" required placeholder="Mobile number aur pata" /></div>
+          <div class="form-group"><label class="form-label">Other Details (DOB, Experience, Skills)</label><textarea id="qb_more" class="form-control" placeholder="Baaki details likhein..."></textarea></div>
           <button type="submit" class="btn btn-primary w-full">Preview dekhein →</button>
         </form>
       </div>
@@ -653,10 +866,10 @@ const CustomerApp = {
     this.render();
   },
 
-  /* ---------- UNIFIED LIVE A4 PREVIEW SCREEN (Matches Video 2 00:28, 01:35, 02:50) ---------- */
+  /* ---------- UNIFIED LIVE A4 PREVIEW SCREEN ---------- */
   renderPreviewScreen(el, flowType) {
     this.setStepBadge(flowType === "passport" ? "Step 4 / 4" : "Step 3 / 3");
-    const shop = Store.getShop();
+    const shop = Store.getShop(this.state.shopId);
     const s = this.state;
     const price = this.calculatePrice(flowType);
 
@@ -665,13 +878,12 @@ const CustomerApp = {
       <div class="card card-pad">
         <div class="flex justify-between items-center mb-2">
           <div>
-            <h3 style="margin:0;font-size:18px;font-weight:800;">Print check karen</h3>
+            <h3 style="margin:0;font-size:18px;font-weight:800;">Print check karein</h3>
             <div class="text-xs text-muted">${s.fileName} · ${s.colorMode} · ${flowType==='passport'?s.ppSheets+' sheet':s.copies+' copy'}</div>
           </div>
           <span class="badge badge-gray">A4 · 210 × 297 mm</span>
         </div>
 
-        <!-- Live A4 Preview Frame -->
         <div style="background:#EAE7E1;border-radius:12px;padding:14px;text-align:center;margin-bottom:12px;">
           <img src="${s.previewDataUrl}" style="max-height:360px;margin:0 auto;background:#fff;box-shadow:var(--shadow-md);border-radius:4px;cursor:zoom-in;" onclick="CustomerApp.openZoom()" alt="A4 Preview" />
           <div class="mt-2">
@@ -679,7 +891,6 @@ const CustomerApp = {
           </div>
         </div>
 
-        <!-- Copies / Sheets Control -->
         <div class="flex justify-between items-center mb-3" style="padding:10px 12px;background:var(--bg);border-radius:10px;">
           <span class="text-xs font-bold">${flowType === "passport" ? "Kitni sheets?" : "Kitni copies?"}</span>
           <div class="flex items-center gap-2">
@@ -689,7 +900,6 @@ const CustomerApp = {
           </div>
         </div>
 
-        <!-- Live Scan Filters (Matches Video 2 00:40 & 01:51) -->
         ${flowType !== "passport" ? `
           <div class="grid-3 mb-2" style="gap:8px;">
             <button class="option-chip ${s.scanFilter==='original'?'active':''}" style="padding:7px;font-size:12px;" onclick="CustomerApp.setPreviewFilter('${flowType}','original')">Original</button>
@@ -702,27 +912,26 @@ const CustomerApp = {
           </div>
         ` : ""}
 
-        <!-- Price Box -->
         <div class="card" style="padding:12px 14px;background:${shop.freeMode?'#F8FAFC':'var(--primary-light)'};margin-bottom:14px;">
           <div class="flex justify-between items-center">
             <div>
-              <div class="font-bold text-sm">${shop.freeMode ? "Koi payment nahi (Pay at counter)" : "Total Print Amount"}</div>
+              <div class="font-bold text-sm">${shop.freeMode ? "Koi online payment nahi (Pay at counter)" : "Total Print Amount"}</div>
               <div class="text-xs text-muted">Bhejne ke baad aapko pickup token milega.</div>
             </div>
-            <strong style="font-size:20px;color:var(--primary);">${shop.freeMode ? "Free" : "₹" + price}</strong>
+            <strong style="font-size:20px;color:var(--primary);">${shop.freeMode ? "Counter" : "₹" + price}</strong>
           </div>
         </div>
 
         <div class="flex gap-2">
           <button class="btn btn-outline" onclick="CustomerApp.goBackFromPreview('${flowType}')">← Peeche</button>
-          <button class="btn btn-primary btn-lg" style="flex:1;" onclick="CustomerApp.submitOrder('${flowType}')">Print ke liye bhejein →</button>
+          <button id="sendPrintBtn" class="btn btn-primary btn-lg" style="flex:1;" onclick="CustomerApp.submitOrder('${flowType}')">Print ke liye bhejein →</button>
         </div>
       </div>
     `;
   },
 
   calculatePrice(flowType) {
-    const r = Store.getShop().rates;
+    const r = Store.getShop(this.state.shopId).rates;
     if (flowType === "passport") return r.passportSheet * this.state.ppSheets;
     if (flowType === "idcard") return (this.state.colorMode === "Colour" ? r.idCardColor : r.idCardBw) * this.state.copies;
     return (this.state.colorMode === "Colour" ? r.colorPerPage : r.bwPerPage) * this.state.copies;
@@ -750,7 +959,7 @@ const CustomerApp = {
 
   goBackFromPreview(flowType) {
     if (flowType === "passport") this.state.mode = "pp_size";
-    else if (flowType === "idcard") this.state.mode = this.state.idBackImg ? "id_both" : "id_front";
+    else if (flowType === "idcard") this.state.mode = this.state.idBackWarpedCanvas ? "id_both" : "id_front";
     else this.state.mode = "general_settings";
     this.render();
   },
@@ -760,9 +969,12 @@ const CustomerApp = {
     document.getElementById("custZoomModal").classList.remove("hidden");
   },
 
-  /* ---------- SUBMIT ORDER TO REAL-TIME SHOP QUEUE ---------- */
-  submitOrder(flowType) {
-    const shop = Store.getShop();
+  /* ---------- SUBMIT ORDER (Local + Cloud Sync) ---------- */
+  async submitOrder(flowType) {
+    const btn = document.getElementById("sendPrintBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Bheja ja raha hai..."; }
+
+    const shop = Store.getShop(this.state.shopId);
     const s = this.state;
     const price = shop.freeMode ? 0 : this.calculatePrice(flowType);
     const summary = flowType === "passport"
@@ -772,7 +984,7 @@ const CustomerApp = {
       : flowType === "passport" ? "Customer · Passport Studio"
       : "Customer · QR Upload";
 
-    const order = Store.addOrder({
+    const order = await Store.addOrder({
       fileName: s.fileName,
       summary,
       pages: 1,
@@ -786,18 +998,27 @@ const CustomerApp = {
       type: flowType,
       filterUsed: s.scanFilter,
       previewDataUrl: s.previewDataUrl
-    });
+    }, this.state.shopId);
 
     this.state.activeOrderId = order.id;
     this.state.mode = "sent";
     this.render();
-    showToast(`Order #${order.token} sent to shop counter!`, "success");
+    showToast(`Order #${order.token} shop counter par bhej diya gaya!`, "success");
+
+    // Start live cloud status polling if cloud DB is configured
+    if (Store.getCloudDbUrl(this.state.shopId) && !this.state.statusPollTimer) {
+      this.state.statusPollTimer = setInterval(async () => {
+        if (this.state.mode !== "sent") return;
+        await Store.syncCloudOrders(this.state.shopId);
+        this.render();
+      }, 3000);
+    }
   },
 
-  /* ---------- 5. LIVE TOKEN & STATUS TRACKER (Matches Video 2 02:15 & 03:03) ---------- */
+  /* ---------- 5. LIVE TOKEN & STATUS TRACKER ---------- */
   renderSentTracker(el) {
     this.setStepBadge("Order Sent ✓");
-    const o = Store.getOrderById(this.state.activeOrderId);
+    const o = Store.getOrderById(this.state.activeOrderId, this.state.shopId);
     if (!o) { this.state.mode = "home"; this.render(); return; }
 
     const stIdx = o.status === "completed" ? 2 : o.status === "ready" ? 1 : 0;
@@ -808,7 +1029,6 @@ const CustomerApp = {
         <div class="text-xs text-muted">Order code: <strong style="color:var(--text);font-size:14px;">${o.pickupCode}</strong></div>
         <p class="text-xs text-muted mt-2">Counter par ye token number batayein. Status apne aap live update hoga.</p>
 
-        <!-- Live 3-Step Status Bar -->
         <div class="grid-3 mt-4" style="gap:8px;padding-top:14px;border-top:1px solid var(--border);">
           <div style="color:${stIdx>=0?'var(--primary)':'var(--text-muted)'};font-weight:700;font-size:12px;">
             <div style="font-size:18px;">${stIdx>=0?'🟠':'⚪'}</div>
@@ -832,7 +1052,7 @@ const CustomerApp = {
             <div class="font-bold text-sm">📄 ${o.fileName}</div>
             <div class="text-xs text-muted">${o.summary} · ${o.colorMode} · ${o.paperSize}</div>
           </div>
-          <span class="badge badge-green">${o.isFree ? "Free print" : "₹" + o.amount}</span>
+          <span class="badge badge-green">${o.isFree ? "Pay at counter" : "₹" + o.amount}</span>
         </div>
       </div>
 
