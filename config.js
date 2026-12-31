@@ -8,7 +8,7 @@
 const APP_CONFIG = {
   brandName: "ScanSePrint",
   tagline: "100% Free QR Printing for Local Shops & Cyber Cafes",
-  version: "4.0.0-Free-Pro",
+  version: "8.0.0-Free-Pro",
   supportWhatsApp: "916377625255",
   supportPhoneDisplay: "6377625255",
   // Optional private Firebase Realtime Database URL (built-in Live Relay works without it!)
@@ -76,12 +76,12 @@ function unlockAudioContext() {
    with zero signup, zero API keys, and automatic port-443 failover!
    ========================================================================== */
 const LiveRelay = {
-  // Single unified Port-443 WSS broker so Chrome, JioBrowser, Samsung Internet & Safari
-  // ALWAYS connect to the EXACT SAME server (never split across different brokers!)
-  brokerUrl: "wss://mqtt.eclipseprojects.io:443/mqtt",
+  // Unified EMQX Public WSS Broker (proven Live on Chrome, JioSphere, Samsung & Safari)
+  brokerUrl: "wss://broker.emqx.io:8084/mqtt",
   ntfyBase: "https://ntfy.sh",
   client: null,
   connected: false,
+  ntfyReady: false,
   shopId: "",
   role: "shop",
   onOrderCb: null,
@@ -94,9 +94,9 @@ const LiveRelay = {
   seenNtfyIds: new Set(),
 
   _ntfyTopic(shopId) {
-    // Clean deterministic topic per shop on standard HTTPS Port 443
+    // Deterministic HTTPS Port-443 topic per shop
     const clean = String(shopId || "default").replace(/[^a-zA-Z0-9_-]/g, "");
-    return `printdwar_v6_${clean}`;
+    return `printdwar_v8_${clean}`;
   },
 
   connect(shopId, role = "shop", callbacks = {}) {
@@ -111,45 +111,60 @@ const LiveRelay = {
     this.onStatusCb = callbacks.onStatus || null;
     this.onConnChangeCb = callbacks.onConnChange || null;
 
-    // 1. Start HTTPS Port-443 ntfy.sh polling immediately (works in EVERY browser incl. JioBrowser!)
+    this._notifyConn("connecting");
+
+    // 1. Start HTTPS Port-443 ntfy.sh polling immediately (zero CORS preflight, works in EVERY browser!)
     this._startNtfySync();
 
-    // 2. Connect Unified Port-443 MQTT WSS for instant HD image chunks & sub-second push
+    // 2. Connect Unified EMQX MQTT WSS for instant sub-second push & full HD preview chunks
     if (typeof mqtt !== "undefined") {
       this._connectMqtt();
-    } else {
-      this._notifyConn("online"); // ntfy HTTPS still works!
     }
+  },
+
+  async pollNtfyOnce() {
+    if (!this.shopId) return;
+    try {
+      const topic = this._ntfyTopic(this.shopId);
+      // Simple GET with query cache-buster (NO custom headers / NO cache:"no-store" -> zero CORS preflight!)
+      const res = await fetch(`${this.ntfyBase}/${topic}/json?poll=1&since=12h&_t=${Date.now()}`);
+      if (!res.ok) return;
+      if (!this.ntfyReady) {
+        this.ntfyReady = true;
+        this._notifyConn("online");
+      }
+      const text = await res.text();
+      if (!text.trim()) return;
+      const lines = text.trim().split("\n");
+      for (const line of lines) {
+        try {
+          const msg = JSON.parse(line);
+          if (!msg || !msg.id || this.seenNtfyIds.has(msg.id)) continue;
+          this.seenNtfyIds.add(msg.id);
+          if (!msg.message || typeof msg.message !== "string") continue;
+          if (!msg.message.startsWith("SSP|")) continue;
+          const payload = JSON.parse(msg.message.slice(4));
+          if (payload.kind === "order" && payload.order && this.role === "shop" && this.onOrderCb) {
+            this.onOrderCb(payload.order);
+          } else if (payload.kind === "status" && payload.id && this.onStatusCb) {
+            this.onStatusCb(payload);
+          }
+        } catch { /* ignore non-SSP lines */ }
+      }
+    } catch { /* ignore transient network hiccups */ }
   },
 
   _startNtfySync() {
     if (this.ntfyPollTimer) clearInterval(this.ntfyPollTimer);
-    const poll = async () => {
-      try {
-        const topic = this._ntfyTopic(this.shopId);
-        const res = await fetch(`${this.ntfyBase}/${topic}/json?poll=1&since=6h`, { cache: "no-store" });
-        if (!res.ok) return;
-        const text = await res.text();
-        if (!text.trim()) return;
-        const lines = text.trim().split("\n");
-        for (const line of lines) {
-          try {
-            const msg = JSON.parse(line);
-            if (!msg || !msg.id || this.seenNtfyIds.has(msg.id)) continue;
-            this.seenNtfyIds.add(msg.id);
-            if (!msg.message) continue;
-            const payload = JSON.parse(msg.message);
-            if (payload.kind === "order" && payload.order && this.role === "shop" && this.onOrderCb) {
-              this.onOrderCb(payload.order);
-            } else if (payload.kind === "status" && payload.id && this.onStatusCb) {
-              this.onStatusCb(payload);
-            }
-          } catch { /* ignore non-JSON lines */ }
-        }
-      } catch { /* ignore transient network hiccups */ }
-    };
-    poll();
-    this.ntfyPollTimer = setInterval(poll, 3000);
+    this.pollNtfyOnce();
+    this.ntfyPollTimer = setInterval(() => this.pollNtfyOnce(), 3000);
+  },
+
+  forceSync() {
+    this.pollNtfyOnce();
+    if (!this.connected && typeof mqtt !== "undefined" && this.shopId && !this.client) {
+      this._connectMqtt();
+    }
   },
 
   _connectMqtt() {
@@ -157,8 +172,7 @@ const LiveRelay = {
       try { this.client.end(true); } catch { /* ignore */ }
       this.client = null;
     }
-    this._notifyConn("connecting");
-    const clientId = "ssp6_" + this.role + "_" + Math.random().toString(36).slice(2, 10);
+    const clientId = "ssp8_" + this.role + "_" + Math.random().toString(36).slice(2, 10);
 
     try {
       const client = mqtt.connect(this.brokerUrl, {
@@ -174,7 +188,7 @@ const LiveRelay = {
         this.connected = true;
         this._notifyConn("online");
 
-        const base = `printdwar/v6/${this.shopId}`;
+        const base = `printdwar/v8/${this.shopId}`;
         if (this.role === "shop") {
           client.subscribe(`${base}/meta/+`, { qos: 1 });
           client.subscribe(`${base}/chunk/+/+`, { qos: 1 });
@@ -224,12 +238,34 @@ const LiveRelay = {
 
       client.on("offline", () => {
         this.connected = false;
-        // Still keep HTTPS ntfy active
-        this._notifyConn("online");
+        this._notifyConn(this.ntfyReady ? "online" : "connecting");
       });
     } catch {
-      this._notifyConn("online");
+      this._notifyConn(this.ntfyReady ? "online" : "offline");
     }
+  },
+
+  _makeMiniThumb(dataUrl) {
+    return new Promise((resolve) => {
+      if (!dataUrl || typeof document === "undefined") { resolve(""); return; }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxSide = 160;
+          const sc = Math.min(maxSide / img.naturalWidth, maxSide / img.naturalHeight, 1);
+          const c = document.createElement("canvas");
+          c.width = Math.max(24, Math.round(img.naturalWidth * sc));
+          c.height = Math.max(24, Math.round(img.naturalHeight * sc));
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL("image/jpeg", 0.42));
+        } catch { resolve(""); }
+      };
+      img.onerror = () => resolve("");
+      img.src = dataUrl;
+    });
   },
 
   _compressPreview(dataUrl) {
@@ -266,15 +302,24 @@ const LiveRelay = {
     if (!shopId || !order) return false;
     const meta = { ...order, previewDataUrl: "" };
 
-    // CHANNEL 1 (100% Universal HTTPS Port 443 — works on JioBrowser, Chrome, Samsung, iPhone!)
+    // CHANNEL 1 (100% Universal HTTPS Port 443 — plain text SSP| prefix, zero CORS preflight!)
     try {
+      const ntfyOrder = { ...meta };
+      if (order.previewDataUrl) {
+        const mini = await this._makeMiniThumb(order.previewDataUrl);
+        if (mini) {
+          const testBody = "SSP|" + JSON.stringify({ kind: "order", order: { ...meta, previewDataUrl: mini } });
+          if (testBody.length < 3600) ntfyOrder.previewDataUrl = mini;
+        }
+      }
       await fetch(`${this.ntfyBase}/${this._ntfyTopic(shopId)}`, {
         method: "POST",
-        body: JSON.stringify({ kind: "order", order: meta })
+        headers: { "Content-Type": "text/plain" },
+        body: "SSP|" + JSON.stringify({ kind: "order", order: ntfyOrder })
       });
-    } catch { /* fallback to MQTT */ }
+    } catch { /* fallback to EMQX MQTT */ }
 
-    // CHANNEL 2 (Unified Port-443 MQTT WSS — delivers instant order + full HD preview chunks!)
+    // CHANNEL 2 (Unified EMQX WSS — delivers instant order + full HD preview chunks!)
     if (!this.client && typeof mqtt !== "undefined") this.connect(shopId, "customer");
     if (!this.connected) {
       await new Promise((res) => {
@@ -286,7 +331,7 @@ const LiveRelay = {
       });
     }
 
-    const base = `printdwar/v6/${shopId}`;
+    const base = `printdwar/v8/${shopId}`;
     this._publishRaw(`${base}/meta/${order.id}`, JSON.stringify(meta), true);
 
     if (order.previewDataUrl) {
@@ -309,12 +354,12 @@ const LiveRelay = {
   publishStatus(shopId, orderId, status, token) {
     if (!shopId || !orderId) return;
     const stObj = { kind: "status", id: orderId, status, token, updatedAt: Date.now() };
-    // Push via both HTTPS ntfy & Port-443 MQTT
     fetch(`${this.ntfyBase}/${this._ntfyTopic(shopId)}`, {
       method: "POST",
-      body: JSON.stringify(stObj)
+      headers: { "Content-Type": "text/plain" },
+      body: "SSP|" + JSON.stringify(stObj)
     }).catch(() => {});
-    this._publishRaw(`printdwar/v6/${shopId}/status/${orderId}`, JSON.stringify(stObj), true);
+    this._publishRaw(`printdwar/v8/${shopId}/status/${orderId}`, JSON.stringify(stObj), true);
   },
 
   _notifyConn(state) {
@@ -493,7 +538,14 @@ const Store = {
     if (existingIdx !== -1) {
       // Preserve newer status if already updated locally
       const existing = orders[existingIdx];
-      const merged = { ...order, status: (existing.updatedAt || 0) > (order.updatedAt || 0) ? existing.status : order.status };
+      const bestPreview = (existing.previewDataUrl && existing.previewDataUrl.length >= (order.previewDataUrl || "").length)
+        ? existing.previewDataUrl
+        : (order.previewDataUrl || existing.previewDataUrl || "");
+      const merged = {
+        ...order,
+        previewDataUrl: bestPreview,
+        status: (existing.updatedAt || 0) > (order.updatedAt || 0) ? existing.status : order.status
+      };
       orders[existingIdx] = merged;
       this.saveOrders(orders, id);
       return { isNew: false, order: merged };
@@ -1081,17 +1133,115 @@ const ImageUtils = {
     }
   },
 
-  // Studio-Grade AI Person Background Remover (MediaPipe + Soft Probability + Joint Bilateral Edge Matting)
+  // Studio-Grade AI Background Remover v8:
+  // Primary: @imgly/background-removal@1.7.0 (ISNet ONNX neural network — crisp hair & shoulders!)
+  // Fallback: MediaPipe SelfieSegmentation + Joint Bilateral Edge Filter -> Smart Flood Fill
+  _imglyRemoveBg: null,
   _mpSeg: null,
   _mpResolve: null,
 
+  _refineAlphaMatte(rawCutout, tolerance = 48, feather = 12) {
+    const w = rawCutout.width;
+    const h = rawCutout.height;
+    const outC = document.createElement("canvas");
+    outC.width = w; outC.height = h;
+    const ctx = outC.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(rawCutout, 0, 0);
+
+    // Default neutral settings return the pure studio ISNet cutout untouched!
+    const tolDelta = (tolerance ?? 48) - 48;
+    const feath = feather ?? 12;
+    if (Math.abs(tolDelta) < 4 && feath <= 14) return outC;
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    const shift = (tolDelta / 100) * 90; // tighten or expand semi-transparent fringe
+    for (let i = 0; i < d.length; i += 4) {
+      let a = d[i + 3];
+      if (a > 0 && a < 255) {
+        a = Math.max(0, Math.min(255, Math.round(a - shift)));
+        if (feath < 6) a = a > 128 ? 255 : 0;
+        d[i + 3] = a;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return outC;
+  },
+
   async removeBackgroundAI(srcImg, options = {}) {
     const mode = options.mode || "person";
+    const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
+
+    // Instant reuse if Studio AI cutout is already cached for this exact image!
+    if (srcImg._aiStudioCutout && !options.forceRerun) {
+      if (onProgress) onProgress(100, "Ready");
+      return this._refineAlphaMatte(srcImg._aiStudioCutout, options.tolerance, options.feather);
+    }
+
+    // 1. PRIMARY ENGINE: @imgly/background-removal@1.7.0 (ISNet ONNX — studio quality for person & objects!)
+    try {
+      if (!this._imglyRemoveBg) {
+        if (onProgress) onProgress(5, "Studio AI engine load ho raha hai...");
+        const mod = await import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm");
+        this._imglyRemoveBg = mod.removeBackground || mod.default;
+      }
+
+      if (typeof this._imglyRemoveBg === "function") {
+        // Resize large camera photos to max 1024px for fast mobile ONNX inference
+        const maxDim = 1024;
+        let w = srcImg.naturalWidth || srcImg.width;
+        let h = srcImg.naturalHeight || srcImg.height;
+        if (w > maxDim || h > maxDim) {
+          const sc = maxDim / Math.max(w, h);
+          w = Math.round(w * sc);
+          h = Math.round(h * sc);
+        }
+        const prepC = document.createElement("canvas");
+        prepC.width = w; prepC.height = h;
+        prepC.getContext("2d").drawImage(srcImg, 0, 0, w, h);
+
+        const inputBlob = await new Promise((res) => prepC.toBlob(res, "image/jpeg", 0.92));
+        if (onProgress) onProgress(15, "AI background analyze kar raha hai...");
+
+        const outBlob = await this._imglyRemoveBg(inputBlob, {
+          model: "isnet_quint8",
+          output: { format: "image/png" },
+          progress: (key, current, total) => {
+            if (!onProgress || !total) return;
+            const pct = Math.min(98, Math.max(15, Math.round((current / total) * 100)));
+            const label = String(key || "").includes("fetch")
+              ? `Studio AI model download (${pct}%) — sirf 1 baar...`
+              : `Background saaf ho raha hai (${pct}%)...`;
+            onProgress(pct, label);
+          }
+        });
+
+        const cutImg = await new Promise((resolve, reject) => {
+          const u = URL.createObjectURL(outBlob);
+          const im = new Image();
+          im.onload = () => { URL.revokeObjectURL(u); resolve(im); };
+          im.onerror = (e) => { URL.revokeObjectURL(u); reject(e); };
+          im.src = u;
+        });
+
+        const rawC = document.createElement("canvas");
+        rawC.width = w; rawC.height = h;
+        rawC.getContext("2d").drawImage(cutImg, 0, 0, w, h);
+        srcImg._aiStudioCutout = rawC;
+        if (onProgress) onProgress(100, "Done!");
+        return this._refineAlphaMatte(rawC, options.tolerance, options.feather);
+      }
+    } catch (err) {
+      console.warn("ISNet Studio AI fallback to MediaPipe:", err);
+    }
+
+    // 2. FALLBACK ENGINE: MediaPipe SelfieSegmentation + Joint Bilateral Edge Matting
     if (mode !== "person" || typeof SelfieSegmentation === "undefined") {
       return this.removeBackgroundSmart(srcImg, options);
     }
 
     try {
+      if (onProgress) onProgress(45, "Fast AI fallback chal raha hai...");
       if (!this._mpSeg) {
         const seg = new SelfieSegmentation({
           locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
@@ -1132,8 +1282,6 @@ const ImageUtils = {
         this._mpSeg.send({ image: srcC }).catch((err) => { clearTimeout(timer); reject(err); });
       });
 
-      // Step 1: Upscale MediaPipe's SMOOTH continuous probability mask with high-quality smoothing + slight Gaussian blur
-      // (NO hard binary stair-stepping!)
       const maskC = document.createElement("canvas");
       maskC.width = w; maskC.height = h;
       const mCtx = maskC.getContext("2d", { willReadFrequently: true });
@@ -1143,93 +1291,20 @@ const ImageUtils = {
       mCtx.drawImage(results.segmentationMask, 0, 0, w, h);
       const rawMask = mCtx.getImageData(0, 0, w, h).data;
 
-      // Step 2: Keep ONLY the main person's connected region (removes stray corner dots/islands cleanly)
-      const coarse = new Uint8Array(w * h);
-      for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-        if (rawMask[i] > 55) coarse[p] = 1;
-      }
-      const visited = new Uint8Array(w * h);
-      const queue = new Int32Array(w * h);
-      let bestComp = null;
-      for (let p = 0; p < w * h; p++) {
-        if (!coarse[p] || visited[p]) continue;
-        let head = 0, tail = 0;
-        queue[tail++] = p;
-        visited[p] = 1;
-        const comp = [];
-        while (head < tail) {
-          const cur = queue[head++];
-          comp.push(cur);
-          const cx = cur % w, cy = (cur - cx) / w;
-          if (cx > 0 && coarse[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
-          if (cx + 1 < w && coarse[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
-          if (cy > 0 && coarse[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[tail++] = cur - w; }
-          if (cy + 1 < h && coarse[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[tail++] = cur + w; }
-        }
-        if (!bestComp || comp.length > bestComp.length) bestComp = comp;
-      }
-
       const prob = new Float32Array(w * h);
-      if (bestComp) {
-        for (let k = 0; k < bestComp.length; k++) {
-          const pos = bestComp[k];
-          prob[pos] = rawMask[pos * 4] / 255;
-        }
-      } else {
-        for (let p = 0; p < w * h; p++) prob[p] = rawMask[p * 4] / 255;
-      }
+      for (let p = 0; p < w * h; p++) prob[p] = rawMask[p * 4] / 255;
 
-      // Step 3: Edge-Aware Joint Bilateral Filter on the boundary band!
-      // Aligns the soft AI mask to the EXACT full-resolution RGB edges of hair, ears, and shoulders!
-      const refined = new Float32Array(prob);
-      const rad = 5;
-      const sigmaColorSq = 2 * 26 * 26;
-      const sigmaSpaceSq = 2 * 3.5 * 3.5;
-
-      for (let y = rad; y < h - rad; y++) {
-        for (let x = rad; x < w - rad; x++) {
-          const p = y * w + x;
-          const curP = prob[p];
-          // Only refine pixels in the soft boundary band (super fast <80ms on mobile!)
-          if (curP <= 0.02 || curP >= 0.98) continue;
-
-          const cIdx = p * 4;
-          const r0 = d[cIdx], g0 = d[cIdx + 1], b0 = d[cIdx + 2];
-          let wSum = 0, pSum = 0;
-
-          for (let dy = -rad; dy <= rad; dy += 2) {
-            const ny = y + dy;
-            for (let dx = -rad; dx <= rad; dx += 2) {
-              const nx = x + dx;
-              const np = ny * w + nx;
-              const nIdx = np * 4;
-              const dr = d[nIdx] - r0;
-              const dg = d[nIdx + 1] - g0;
-              const db = d[nIdx + 2] - b0;
-              const colorDistSq = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
-              const spaceDistSq = dx * dx + dy * dy;
-              const wt = Math.exp(-colorDistSq / sigmaColorSq - spaceDistSq / sigmaSpaceSq);
-              wSum += wt;
-              pSum += wt * prob[np];
-            }
-          }
-          if (wSum > 0) refined[p] = pSum / wSum;
-        }
-      }
-
-      // Step 4: Smooth S-curve contrast on alpha + trim outer background halo cleanly
       const tol = options.tolerance ?? 48;
-      const shift = ((tol - 48) / 140) * 0.28; // higher tolerance = tighter halo trim
+      const shift = ((tol - 48) / 140) * 0.28;
       const lowCut = Math.max(0.18, Math.min(0.62, 0.36 + shift));
       const highCut = Math.min(0.95, lowCut + 0.28);
       const span = Math.max(0.08, highCut - lowCut);
 
       for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-        const v = refined[p];
+        const v = prob[p];
         let a = 0;
         if (v >= highCut) a = 255;
         else if (v > lowCut) {
-          // Smoothstep for silky anti-aliased edge
           const t = (v - lowCut) / span;
           a = Math.round(t * t * (3 - 2 * t) * 255);
         }

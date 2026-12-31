@@ -522,14 +522,37 @@ const EditingTools = {
   },
 
   loadBgImage(dataUrl) {
-    showToast("✨ AI se background remove ho raha hai...");
+    const main = document.getElementById("mainContent");
+    if (main) {
+      main.innerHTML = `
+        <div class="card card-pad text-center" style="max-width:520px;margin:32px auto;padding:38px 24px;">
+          <div style="font-size:44px;margin-bottom:10px;">✨</div>
+          <h3 style="margin:0 0 8px;font-size:20px;font-weight:800;">Studio AI Background Remover</h3>
+          <p id="shopBgAiText" class="text-sm text-muted mb-3">Studio AI neural network load ho raha hai...</p>
+          <div style="height:10px;background:#E4E4E7;border-radius:99px;overflow:hidden;max-width:340px;margin:0 auto;">
+            <div id="shopBgAiBar" style="height:100%;width:10%;background:var(--primary);transition:width 0.25s;"></div>
+          </div>
+          <p class="text-xs text-muted mt-3">Pehli baar model browser mein save hota hai (~10 sec). Agli photos 2–3 sec mein clear hongi!</p>
+        </div>
+      `;
+    }
     const img = new Image();
     img.onload = async () => {
       this.bg.origImg = img;
       this.bg.doneStep = false;
-      this.bg.cutoutCanvas = await ImageUtils.removeBackgroundAI(img, { mode: this.bg.mode, tolerance: this.bg.tolerance, feather: this.bg.feather });
+      this.bg.cutoutCanvas = await ImageUtils.removeBackgroundAI(img, {
+        mode: this.bg.mode,
+        tolerance: this.bg.tolerance,
+        feather: this.bg.feather,
+        onProgress: (pct, msg) => {
+          const t = document.getElementById("shopBgAiText");
+          const b = document.getElementById("shopBgAiBar");
+          if (t && msg) t.textContent = msg;
+          if (b) b.style.width = `${pct}%`;
+        }
+      });
       this.renderBgRemover(document.getElementById("mainContent"));
-      showToast("✓ Background removed!", "success");
+      showToast("✓ Studio quality background removed!", "success");
     };
     img.src = dataUrl;
   },

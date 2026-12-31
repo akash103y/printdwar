@@ -138,6 +138,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async function checkIncomingOrders(includeCloud = true) {
   const activeId = Store.getActiveShopId();
+  if (includeCloud && typeof LiveRelay !== "undefined" && LiveRelay.forceSync) {
+    LiveRelay.forceSync();
+  }
   let newlyFound = [];
 
   if (includeCloud && Store.getCloudDbUrl(activeId)) {

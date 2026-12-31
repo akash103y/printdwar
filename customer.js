@@ -725,16 +725,39 @@ const CustomerApp = {
   onPpUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
-    showToast("✨ AI se background saaf ho raha hai (1–2 sec)...");
+    const viewEl = document.getElementById("custView");
+    if (viewEl) {
+      viewEl.innerHTML = `
+        <div class="card card-pad text-center" style="padding:36px 20px;">
+          <div style="font-size:40px;margin-bottom:10px;">✨</div>
+          <h3 style="margin:0 0 6px;font-size:18px;">Studio AI Background Remove</h3>
+          <p id="ppAiProgressText" class="text-xs text-muted mb-3">AI model taiyaar ho raha hai...</p>
+          <div style="height:8px;background:#E4E4E7;border-radius:99px;overflow:hidden;max-width:300px;margin:0 auto;">
+            <div id="ppAiProgressBar" style="height:100%;width:12%;background:var(--primary);transition:width 0.25s;"></div>
+          </div>
+          <p class="text-xs text-muted mt-3">Pehli baar ~10 sec lag sakte hain, baad mein 2 sec mein hoga.</p>
+        </div>
+      `;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => {
       const img = new Image();
       img.onload = async () => {
         this.state.ppOrigImg = img;
-        this.state.ppCutoutCanvas = await ImageUtils.removeBackgroundAI(img, { mode: "person", tolerance: 48, feather: 12 });
+        this.state.ppCutoutCanvas = await ImageUtils.removeBackgroundAI(img, {
+          mode: "person",
+          tolerance: 48,
+          feather: 12,
+          onProgress: (pct, msg) => {
+            const t = document.getElementById("ppAiProgressText");
+            const b = document.getElementById("ppAiProgressBar");
+            if (t && msg) t.textContent = msg;
+            if (b) b.style.width = `${pct}%`;
+          }
+        });
         this.state.mode = "pp_rang";
         this.render();
-        showToast("✓ Background remove ho gaya!", "success");
+        showToast("✓ Studio quality background remove ho gaya!", "success");
       };
       img.src = ev.target.result;
     };
