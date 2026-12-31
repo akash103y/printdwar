@@ -1,196 +1,419 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PrintDwar — Smart Print Studio & QR Queue</title>
-  <link rel="stylesheet" href="./style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./config.js"></script>
+  <title>ScanSePrint — QR Printing for Local Shops & Cyber Cafes</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-badge">PD</div>
-        <div>
-          <strong>PrintDwar</strong>
-          <span class="pill">FREE MODE</span>
-        </div>
-      </div>
-
-      <nav class="nav" id="navTabs">
-        <button data-tab="queue" class="active">Print Queue</button>
-        <button data-tab="qr">Customer QR & Token</button>
-        <button data-tab="studio">Print Studio</button>
-        <button data-tab="poster">QR Poster Maker</button>
-        <button data-tab="docs">Biodata & Resume</button>
-      </nav>
-
-      <div class="support-card">
-        <div class="support-title">Support Desk</div>
-        <div class="support-name">Aakash Yadav</div>
-        <div class="support-phone">+91 6377625255</div>
-        <a id="waSupportBtn" class="btn wa" target="_blank" rel="noopener">WhatsApp Support</a>
-      </div>
-    </aside>
-
-    <main class="main">
-      <header class="topbar">
-        <div>
-          <h1 id="pageTitle">Print Queue</h1>
-          <p id="authStatus">Checking Supabase session...</p>
-        </div>
-        <div class="auth-actions">
-          <input id="emailInput" type="email" placeholder="Shop email" />
-          <input id="passInput" type="password" placeholder="Password" />
-          <button id="loginBtn" class="btn primary">Sign In</button>
-          <button id="signupBtn" class="btn">Sign Up</button>
-          <button id="googleBtn" class="btn">Google</button>
-          <button id="logoutBtn" class="btn danger hidden">Logout</button>
-        </div>
-      </header>
-
-      <!-- TAB 1: QUEUE -->
-      <section id="tab-queue" class="tab-panel active">
-        <div class="stats-grid">
-          <div class="stat"><span>Total Orders</span><strong id="statTotal">0</strong></div>
-          <div class="stat"><span>New / Printing</span><strong id="statNew">0</strong></div>
-          <div class="stat"><span>Completed</span><strong id="statDone">0</strong></div>
-          <div class="stat"><span>Est. Revenue</span><strong id="statRevenue">₹0</strong></div>
-        </div>
-        <div id="ordersList" class="orders-grid"></div>
-      </section>
-
-      <!-- TAB 2: CUSTOMER QR -->
-      <section id="tab-qr" class="tab-panel">
-        <div class="two-col">
-          <div class="card">
-            <h2>Upload & Visual Preview</h2>
-            <label>Preset Type
-              <select id="presetType">
-                <option value="doc">Document / Scan</option>
-                <option value="id">ID Card (Front + Back Merge)</option>
-                <option value="passport">Passport Photo Sheet</option>
-              </select>
-            </label>
-            <label>Filter Mode
-              <select id="filterMode">
-                <option value="original">Original</option>
-                <option value="scan">Saaf Scan</option>
-                <option value="bw">B&W Print</option>
-                <option value="color">Vivid Colour</option>
-              </select>
-            </label>
-            <label>Passport BG Color
-              <select id="bgColor">
-                <option value="#ffffff">White</option>
-                <option value="#2563eb">Blue</option>
-                <option value="#dc2626">Red</option>
-                <option value="#e2e8f0">Light Grey</option>
-              </select>
-            </label>
-            <div class="file-row">
-              <label>Primary / Front Image <input id="fileFront" type="file" accept="image/*,.pdf" /></label>
-              <label>Back Image (for ID) <input id="fileBack" type="file" accept="image/*" /></label>
-            </div>
-            <div class="file-row">
-              <label>Customer Name <input id="custName" type="text" placeholder="Walk-in Customer" /></label>
-              <label>Copies <input id="custCopies" type="number" min="1" value="1" /></label>
-            </div>
-            <button id="submitOrderBtn" class="btn primary">Create Order & Token</button>
-            <div id="tokenBox" class="token-box hidden"></div>
-          </div>
-
-          <div class="card">
-            <h2>Live Picture Preview</h2>
-            <canvas id="qrPreviewCanvas" width="640" height="440"></canvas>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 3: STUDIO -->
-      <section id="tab-studio" class="tab-panel">
-        <div class="two-col">
-          <div class="card">
-            <h2>Sheet Studio Controls</h2>
-            <label>Layout Grid
-              <select id="studioLayout">
-                <option value="passport14">Passport Photo x14</option>
-                <option value="idPair">Aadhaar / ID Sheet</option>
-                <option value="a4Poster">A4 Single Sheet</option>
-              </select>
-            </label>
-            <div class="btn-row">
-              <button id="rotateBtn" class="btn">Rotate 90°</button>
-              <button id="downloadSheetBtn" class="btn primary">Download PNG Sheet</button>
-            </div>
-          </div>
-          <div class="card">
-            <h2>Studio Canvas</h2>
-            <canvas id="studioCanvas" width="640" height="460"></canvas>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 4: POSTER -->
-      <section id="tab-poster" class="tab-panel">
-        <div class="two-col">
-          <div class="card">
-            <h2>Shop QR Poster</h2>
-            <label>Shop Name <input id="posterShop" value="PrintDwar Hub" /></label>
-            <label>Theme
-              <select id="posterTheme">
-                <option value="signature">Signature Blue</option>
-                <option value="midnight">Midnight Dark</option>
-                <option value="ticket">Counter Amber</option>
-              </select>
-            </label>
-            <button id="downloadPosterBtn" class="btn primary">Download Poster PNG</button>
-          </div>
-          <div class="card">
-            <h2>Poster Preview</h2>
-            <canvas id="posterCanvas" width="520" height="620"></canvas>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 5: BIODATA & RESUME -->
-      <section id="tab-docs" class="tab-panel">
-        <div class="two-col">
-          <div class="card">
-            <h2>Quick Biodata / Resume Card</h2>
-            <label>Template
-              <select id="docTemplate">
-                <option value="biodata">Marriage Biodata</option>
-                <option value="resume">Resume Header Card</option>
-              </select>
-            </label>
-            <label>Full Name <input id="docName" value="Rahul Sharma" /></label>
-            <label>Details <textarea id="docDetails" rows="4">DOB: 14 Aug 1999 | B.Tech | Jaipur, Rajasthan</textarea></label>
-            <button id="downloadDocBtn" class="btn primary">Download Card PNG</button>
-          </div>
-          <div class="card">
-            <h2>Document Preview</h2>
-            <canvas id="docCanvas" width="560" height="620"></canvas>
-          </div>
-        </div>
-      </section>
-    </main>
+  <!-- Top Announcement -->
+  <div class="top-announce">
+    Start your digital print shop — Try it free for 24 hours · No credit card required
   </div>
 
-  <!-- PRINT MODAL -->
-  <div id="printModal" class="modal hidden">
-    <div class="modal-card">
-      <h3>Print Order Preview</h3>
-      <canvas id="modalCanvas" width="540" height="360"></canvas>
-      <div class="btn-row">
-        <button id="completeOrderBtn" class="btn primary">Printed OK — Complete & Clean</button>
-        <button id="closeModalBtn" class="btn">Close</button>
+  <!-- Sticky Navigation -->
+  <header class="landing-nav">
+    <div class="container landing-nav-inner">
+      <a href="index.html" class="brand-logo">
+        <span class="brand-icon">🖨️</span>
+        <span>ScanSePrint</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#home">Home</a>
+        <a href="#tools">Tools</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faqs">FAQs</a>
+        <a href="customer.html" style="color:var(--primary);font-weight:700;">Demo Customer QR</a>
+        <a href="login.html">Log in</a>
+      </nav>
+      <div class="flex items-center gap-2">
+        <a href="shop.html" class="btn btn-outline btn-sm">Shop Panel</a>
+        <a href="login.html?mode=signup" class="btn btn-primary btn-sm">Free trial</a>
+        <button class="mobile-menu-btn" onclick="document.getElementById('mobileNav').classList.toggle('hidden')" aria-label="Menu">☰</button>
       </div>
     </div>
-  </div>
+    <!-- Mobile Menu Drawer -->
+    <div id="mobileNav" class="hidden" style="background:#fff;border-top:1px solid var(--border);padding:14px 20px;">
+      <div class="flex-col gap-2" style="font-size:14px;font-weight:600;">
+        <a href="#home" onclick="this.closest('#mobileNav').classList.add('hidden')">Home</a>
+        <a href="#tools" onclick="this.closest('#mobileNav').classList.add('hidden')">Tools</a>
+        <a href="#how-it-works" onclick="this.closest('#mobileNav').classList.add('hidden')">How it works</a>
+        <a href="#features" onclick="this.closest('#mobileNav').classList.add('hidden')">Features</a>
+        <a href="#pricing" onclick="this.closest('#mobileNav').classList.add('hidden')">Pricing</a>
+        <a href="#faqs" onclick="this.closest('#mobileNav').classList.add('hidden')">FAQs</a>
+        <a href="customer.html" style="color:var(--primary);">Try Customer QR Page →</a>
+        <a href="shop.html">Open Shop Dashboard →</a>
+        <a href="login.html">Log in / Sign up</a>
+      </div>
+    </div>
+  </header>
 
-  <script src="./app.js"></script>
+  <!-- Hero Section -->
+  <section id="home" class="hero-section">
+    <div class="container hero-grid">
+      <div>
+        <span class="eyebrow">QR PRINTING FOR LOCAL SHOPS &amp; CYBER CAFES</span>
+        <h1 class="hero-title">Scan se print.<br /><span>QR printing</span> for your shop counter.</h1>
+        <p class="hero-sub">
+          Scan to print software for cyber cafes, Xerox centres and print shops. Customers scan your counter QR, upload a file or click a photo, choose print options and pay by UPI. You receive the file and instructions together, and it can even print automatically.
+        </p>
+        <div class="flex items-center gap-2" style="flex-wrap:wrap;">
+          <a href="login.html?mode=signup" class="btn btn-primary btn-lg">Create your free shop QR →</a>
+          <a href="customer.html" class="btn btn-outline btn-lg">Try Live Customer QR</a>
+        </div>
+        <p class="text-xs text-muted mt-2">✓ 24 hours free · No card needed · Works with your current printer</p>
+      </div>
+
+      <div class="hero-visual">
+        <div class="hero-mockup-row">
+          <div class="mock-phone">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold">ScanSePrint</span>
+              <span class="badge badge-orange">Step 1 / 3</span>
+            </div>
+            <div style="background:var(--primary-light);border:1.5px dashed var(--primary);border-radius:10px;padding:16px 8px;text-align:center;margin-bottom:10px;">
+              <div style="font-size:22px;">📄</div>
+              <div class="text-xs font-bold mt-1">PDF ya photo</div>
+              <div style="background:var(--primary);color:#fff;font-size:10px;font-weight:700;padding:4px 10px;border-radius:6px;display:inline-block;margin-top:6px;">File chunein</div>
+            </div>
+            <div class="flex-col gap-1">
+              <div style="font-size:10.5px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-weight:600;">🪪 Aadhaar / PAN card</div>
+              <div style="font-size:10.5px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-weight:600;">📸 Passport photo</div>
+              <div style="font-size:10.5px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-weight:600;">📝 Resume / Biodata</div>
+            </div>
+          </div>
+
+          <div class="mock-standee">
+            <div style="background:var(--primary);color:#fff;font-size:11px;font-weight:800;padding:5px;border-radius:8px;margin-bottom:10px;">SCAN TO PRINT</div>
+            <div style="width:110px;height:110px;margin:0 auto 10px;background:#18181B;border-radius:10px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:10px;">
+              <div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div>
+              <div></div><div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div></div>
+              <div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div><div style="background:var(--primary);border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div>
+              <div></div><div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div></div>
+              <div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div>
+            </div>
+            <div class="text-xs font-bold">No WhatsApp needed</div>
+            <div class="text-xs text-muted">Scan → Upload → Collect</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Windows Companion Strip -->
+    <div class="container">
+      <div class="win-strip">
+        <div>
+          <div class="font-bold text-sm">🪟 ScanSePrint for Windows</div>
+          <p class="text-xs text-muted mt-1" style="margin:4px 0 0;">Available for Windows counters — print directly to any USB or network printer.</p>
+        </div>
+        <div>
+          <div class="font-bold text-sm">🔗 Pair with a 6-digit code</div>
+          <p class="text-xs text-muted mt-1" style="margin:4px 0 0;">Your password stays out of the counter PC. Pair in 30 seconds.</p>
+        </div>
+        <div>
+          <div class="font-bold text-sm">⚡ You control automatic printing</div>
+          <p class="text-xs text-muted mt-1" style="margin:4px 0 0;">Set limits on pages, copies and colour, or print with 1 click.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Problem vs Solution -->
+  <section class="section" style="padding-top:10px;">
+    <div class="container grid-2" style="align-items:center;">
+      <div>
+        <span class="eyebrow">THE PROBLEM WE SOLVE</span>
+        <h2 class="section-title">Less file hunting.<br />Clear print requests.</h2>
+        <p class="text-muted" style="margin-bottom:20px;">
+          Files often arrive in WhatsApp chats or pen drives. Staff then have to find the right file and ask how many pages or copies to print. With ScanSePrint, the file and print instructions come together in one request.
+        </p>
+        <div class="flex-col gap-2">
+          <div class="card card-pad" style="border-left:4px solid #EF4444;">
+            <div class="font-bold text-sm">❌ Before (WhatsApp / Pen drive)</div>
+            <div class="text-xs text-muted mt-1">Queues, scattered files, repeated questions, blurred photos, manual cropping.</div>
+          </div>
+          <div class="card card-pad" style="border-left:4px solid var(--success);background:#F0FDF4;">
+            <div class="font-bold text-sm" style="color:var(--success);">✓ With ScanSePrint</div>
+            <div class="text-xs text-muted mt-1">Scan once. Send one clear print request with exact colour, copies, auto-cropped ID or passport sheet.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pad" style="background:linear-gradient(180deg,#FFF7ED,#FFFFFF);border-color:#FDBA8C;">
+        <div class="flex items-center justify-between mb-3">
+          <span class="badge badge-orange">LIVE SHOP QUEUE PREVIEW</span>
+          <span class="badge badge-green">● Real-time Sync</span>
+        </div>
+        <div class="flex-col gap-2">
+          <div class="card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <div class="font-bold text-sm">Token #4 · passport-photo-35x45-12.pdf</div>
+              <div class="text-xs text-muted">12 passport photos · 1 copy · Colour · A4</div>
+            </div>
+            <span class="badge badge-orange">New</span>
+          </div>
+          <div class="card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <div class="font-bold text-sm">Token #3 · id-card-front-back.pdf</div>
+              <div class="text-xs text-muted">Aadhaar front+back · Auto-cropped · A4</div>
+            </div>
+            <span class="badge badge-blue">Ready</span>
+          </div>
+          <div class="card" style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <div class="font-bold text-sm">Token #2 · rohit-resume-2026.pdf</div>
+              <div class="text-xs text-muted">1 page · 2 copies · B&amp;W · Single-sided</div>
+            </div>
+            <span class="badge badge-green">Completed</span>
+          </div>
+        </div>
+        <a href="shop.html" class="btn btn-primary w-full mt-3">Open Live Shop Dashboard →</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Four Steps -->
+  <section id="how-it-works" class="section">
+    <div class="container">
+      <span class="eyebrow">A SMALL CHANGE AT THE COUNTER</span>
+      <h2 class="section-title">Four steps. One less queue headache.</h2>
+      <div class="grid-4 mt-4">
+        <div class="step-card">
+          <div class="step-num">01</div>
+          <h3 style="margin:0 0 6px;font-size:16px;">Scan the shop QR</h3>
+          <p class="text-sm text-muted" style="margin:0;">Open the shop's print page on any phone. No app to install.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">02</div>
+          <h3 style="margin:0 0 6px;font-size:16px;">Add your file</h3>
+          <p class="text-sm text-muted" style="margin:0;">Choose a PDF or photo, click with camera, or make ID / Passport sheet.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">03</div>
+          <h3 style="margin:0 0 6px;font-size:16px;">Review the order</h3>
+          <p class="text-sm text-muted" style="margin:0;">Check live A4 preview, Saaf/B&amp;W scan filter, and final amount.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">04</div>
+          <h3 style="margin:0 0 6px;font-size:16px;">Print and collect</h3>
+          <p class="text-sm text-muted" style="margin:0;">Get a Token number and live pickup status right on your phone.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Dark Feature Strip -->
+  <section class="dark-band">
+    <div class="container">
+      <span class="eyebrow" style="color:#FB923C;">MADE FOR THE PRINT COUNTER</span>
+      <h2 class="section-title" style="color:#fff;">Every request. Ready to handle.</h2>
+      <div class="grid-4 mt-4">
+        <div class="dark-card">
+          <div class="text-xs font-bold" style="color:#FB923C;">01 · FILE</div>
+          <h4 style="margin:8px 0 6px;">File &amp; instructions together</h4>
+          <p class="text-xs" style="color:#A1A1AA;margin:0;">See document, copy count and colour choices together in one request.</p>
+        </div>
+        <div class="dark-card">
+          <div class="text-xs font-bold" style="color:#FB923C;">02 · SET</div>
+          <h4 style="margin:8px 0 6px;">Fewer questions at counter</h4>
+          <p class="text-xs" style="color:#A1A1AA;margin:0;">Customers pick B&amp;W/Colour, copies &amp; sides before sending.</p>
+        </div>
+        <div class="dark-card">
+          <div class="text-xs font-bold" style="color:#FB923C;">03 · QUEUE</div>
+          <h4 style="margin:8px 0 6px;">Know what needs attention</h4>
+          <p class="text-xs" style="color:#A1A1AA;margin:0;">Sound alerts, live token badges, and one-click Ready / Completed states.</p>
+        </div>
+        <div class="dark-card">
+          <div class="text-xs font-bold" style="color:#FB923C;">04 · PRINT</div>
+          <h4 style="margin:8px 0 6px;">Keep your shop's printer</h4>
+          <p class="text-xs" style="color:#A1A1AA;margin:0;">Print from PC browser, phone via Mopria, or Windows auto-print app.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bento Features Grid -->
+  <section id="features" class="section">
+    <div class="container">
+      <span class="eyebrow">EVERYTHING IN SCANSEPRINT</span>
+      <h2 class="section-title">One QR. Every print job sorted.</h2>
+      <div class="grid-3 mt-4" id="tools">
+        <div class="bento-card">
+          <span class="badge badge-orange">CUSTOMER PHONE</span>
+          <h3 style="margin:10px 0 6px;">Camera se print</h3>
+          <p class="text-sm text-muted">No file? Customers click photos straight from phone camera and get clean A4 prints.</p>
+        </div>
+        <div class="bento-card">
+          <span class="badge badge-orange">ID CARDS</span>
+          <h3 style="margin:10px 0 6px;">Aadhaar / PAN auto-crop on A4</h3>
+          <p class="text-sm text-muted">Front &amp; back photos auto-straightened and placed at exact 85.6 × 54 mm real ID size on one A4 page.</p>
+        </div>
+        <div class="bento-card bento-orange">
+          <span class="badge" style="background:rgba(255,255,255,0.2);color:#fff;">AUTO PRINT</span>
+          <h3 style="margin:10px 0 6px;color:#fff;">Print Studio &amp; Passport Sheets</h3>
+          <p class="text-sm" style="color:#FFEDD5;">Generate 6 to 36 passport photos (35×45 mm) with cutting lines, drag-resize, brightness &amp; 300 DPI PDF export.</p>
+        </div>
+        <div class="bento-card bento-dark">
+          <span class="badge" style="background:#3F3F46;color:#fff;">SHOP TOOLS</span>
+          <h3 style="margin:10px 0 6px;color:#fff;">Auto Crop &amp; Scan Editor</h3>
+          <p class="text-sm" style="color:#D4D4D8;">4-corner perspective straighten, B&amp;W / Saaf scan filters, highlight, whiteout, signature &amp; fine-tune sliders.</p>
+        </div>
+        <div class="bento-card">
+          <span class="badge badge-blue">AI BACKGROUND</span>
+          <h3 style="margin:10px 0 6px;">Background Remover</h3>
+          <p class="text-sm text-muted">Remove photo backgrounds, swap to White/Blue/Red/Custom colour, touch-up brush &amp; send straight to Passport Studio.</p>
+        </div>
+        <div class="bento-card">
+          <span class="badge badge-green">READY TEMPLATES</span>
+          <h3 style="margin:10px 0 6px;">Biodata, Resume &amp; Cards</h3>
+          <p class="text-sm text-muted">6 Marriage Biodata designs, 3 Resume/CV templates, Application Letters, Shaadi &amp; Invitation cards in Hindi &amp; English.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pricing Section -->
+  <section id="pricing" class="section" style="background:var(--bg-subtle);">
+    <div class="container">
+      <div class="text-center" style="max-width:600px;margin:0 auto 36px;">
+        <span class="eyebrow">SIMPLE SHOP PRICING</span>
+        <h2 class="section-title">Try it free for 24 hours.<br />Then choose what fits.</h2>
+        <p class="text-sm text-muted">No setup fee or payment needed for the trial. Continue monthly or save with yearly billing.</p>
+      </div>
+      <div class="grid-3">
+        <div class="pricing-card">
+          <div class="font-bold">Free Trial</div>
+          <div class="price-val">₹0 <span class="text-sm text-muted" style="font-weight:500;">/ 24 hours</span></div>
+          <ul class="price-list">
+            <li>Every feature unlocked for 24 hours</li>
+            <li>Your shop's QR poster &amp; upload page</li>
+            <li>Unlimited customer orders</li>
+            <li>Print Studio, Auto Crop &amp; BG Remover</li>
+            <li>Biodata, Resume &amp; Card templates</li>
+          </ul>
+          <a href="login.html?mode=signup" class="btn btn-outline w-full">Start free trial</a>
+        </div>
+
+        <div class="pricing-card">
+          <div class="font-bold">Monthly</div>
+          <div class="price-val">₹149 <span class="text-sm text-muted" style="font-weight:500;">/ month</span></div>
+          <ul class="price-list">
+            <li>Shop QR — customers send PDFs &amp; photos without WhatsApp</li>
+            <li>Customers pay you directly on your UPI</li>
+            <li>Windows auto-print app support</li>
+            <li>Print Studio + Passport Photo Sheet maker</li>
+            <li>Auto Crop &amp; Scan + AI Background Remover</li>
+            <li>Hindi &amp; English dashboard + WhatsApp support</li>
+          </ul>
+          <a href="login.html?mode=signup" class="btn btn-dark w-full">Choose Monthly</a>
+        </div>
+
+        <div class="pricing-card featured">
+          <span class="pricing-badge">BEST VALUE · SAVE ₹1,139</span>
+          <div class="font-bold" style="color:var(--primary);">Yearly</div>
+          <div class="price-val">₹649 <span class="text-sm text-muted" style="font-weight:500;">/ year</span></div>
+          <ul class="price-list">
+            <li>Pay once a year — no monthly renewals</li>
+            <li>Everything in Monthly unlocked</li>
+            <li>Priority automatic printing &amp; updates</li>
+            <li>Custom shop branding on QR posters</li>
+            <li>All Ready Templates (Biodata, CV, Letters)</li>
+            <li>Refer a shop &amp; earn ₹30 per referral</li>
+          </ul>
+          <a href="login.html?mode=signup" class="btn btn-primary w-full">Choose Yearly</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Privacy & Auto-Delete -->
+  <section class="section">
+    <div class="container">
+      <div class="dark-card" style="padding:32px;border-radius:var(--radius-xl);color:#fff;">
+        <div class="text-center mb-3">
+          <span class="badge badge-orange">AUTOMATIC STORAGE SAFETY</span>
+          <h2 class="section-title mt-2" style="color:#fff;">Customer files are for printing, not for keeping.</h2>
+          <p class="text-sm" style="color:#A1A1AA;">Aadhaar, marksheets, bank forms — files stay private and auto-delete after pickup or 24 hours.</p>
+        </div>
+        <div class="grid-4 mt-4">
+          <div style="background:#2A2A2F;padding:16px;border-radius:12px;">
+            <div style="font-size:20px;">🔒</div>
+            <div class="font-bold text-sm mt-1">Encrypted when stored</div>
+            <div class="text-xs mt-1" style="color:#A1A1AA;">Files are processed privately in browser &amp; never shared.</div>
+          </div>
+          <div style="background:#2A2A2F;padding:16px;border-radius:12px;">
+            <div style="font-size:20px;">🖨️</div>
+            <div class="font-bold text-sm mt-1">Printed, then cleared</div>
+            <div class="text-xs mt-1" style="color:#A1A1AA;">Mark completed once handed over at counter.</div>
+          </div>
+          <div style="background:#2A2A2F;padding:16px;border-radius:12px;">
+            <div style="font-size:20px;">⚡</div>
+            <div class="font-bold text-sm mt-1">Gone after pickup</div>
+            <div class="text-xs mt-1" style="color:#A1A1AA;">No clutter on your WhatsApp or desktop folders.</div>
+          </div>
+          <div style="background:#2A2A2F;padding:16px;border-radius:12px;">
+            <div style="font-size:20px;">⏱️</div>
+            <div class="font-bold text-sm mt-1">24-hour safety net</div>
+            <div class="text-xs mt-1" style="color:#A1A1AA;">Uncollected orders auto-expire after 24 hours.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ Accordion -->
+  <section id="faqs" class="section" style="padding-top:10px;">
+    <div class="container" style="max-width:780px;">
+      <span class="eyebrow">PRINT SHOP FAQ</span>
+      <h2 class="section-title mb-3">Before your first print job.</h2>
+      <div class="faq-item open">
+        <button class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+          <span>Can I use this with customers today?</span><span>+</span>
+        </button>
+        <div class="faq-a">Yes! Once your shop is set up, download your QR poster, place it at your counter, and customers can scan and send files immediately — no app installation required.</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+          <span>Can I use my existing printer?</span><span>+</span>
+        </button>
+        <div class="faq-a">Yes, it works with any USB, Wi-Fi, or network printer connected to your computer or Android phone (via Mopria / HP / Canon / Epson print service).</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+          <span>Can customers send a photo from the camera?</span><span>+</span>
+        </button>
+        <div class="faq-a">Yes, customers can click photos directly from their camera for documents, Aadhaar/PAN front &amp; back, or passport photos with automatic background removal.</div>
+      </div>
+      <div class="faq-item">
+        <button class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+          <span>How does the customer pay?</span><span>+</span>
+        </button>
+        <div class="faq-a">Customers pay directly to your shop's own UPI QR or cash at the counter — zero commission taken by the platform.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="landing-footer">
+    <div class="container flex justify-between items-center" style="flex-wrap:wrap;gap:16px;">
+      <div>
+        <div class="brand-logo" style="color:#fff;">
+          <span class="brand-icon">🖨️</span>
+          <span>ScanSePrint</span>
+        </div>
+        <p class="text-xs mt-2" style="margin:6px 0 0;">Local printing, with a clearer path from scan to paper.</p>
+      </div>
+      <div class="flex gap-3 text-xs">
+        <a href="shop.html">Shop Dashboard</a>
+        <a href="customer.html">Customer QR</a>
+        <a href="login.html">Login</a>
+        <a href="#pricing">Pricing</a>
+      </div>
+      <div class="text-xs">© 2026 ScanSePrint / PrintDwar Pro. All rights reserved.</div>
+    </div>
+  </footer>
 </body>
 </html>

@@ -1,203 +1,159 @@
-<!doctype html>
-<html lang="hi-Latn">
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>PrintDwar - Dukaandaar Portal</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop Dashboard — ScanSePrint</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Lightweight CDNs for QR Code & PDF export (graceful Canvas fallback if offline) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
 </head>
 <body>
-  <aside class="sidebar noprint">
-    <div class="brand">PrintDwar</div>
-    <a class="nav-item active" href="#" onclick="showTab('tab-dash', this)">📊 Dashboard</a>
-    <a class="nav-item" href="#" onclick="showTab('tab-orders', this)">🧾 Print Orders</a>
-    <a class="nav-item" href="tools.html">🖼️ Print Studio &amp; Tools</a>
-    <a class="nav-item" href="#" onclick="showTab('tab-qr', this)">📱 Shop QR Code</a>
-    <a class="nav-item" href="#" onclick="showTab('tab-settings', this)">⚙️ Shop Settings</a>
-    <a class="nav-item" href="#" onclick="showTab('tab-guides', this)">📖 Guides</a>
-    <a class="nav-item" href="#" onclick="showTab('tab-top', this)">🏆 Top Shops</a>
-    <a class="nav-item" href="index.html">🏠 Customer Page</a>
-  </aside>
-
-  <main class="content">
-    <div class="topbar noprint">
-      <div>
-        <h1 id="greetTitle">Good day, PrintDwar!</h1>
-        <p>Print orders, live earnings, QR posters aur settings ek hi jagah.</p>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <a href="index.html" class="brand-logo">
+          <span class="brand-icon">🖨️</span>
+          <span>ScanSePrint</span>
+        </a>
+        <button class="btn btn-ghost btn-icon mobile-only" onclick="toggleSidebar()" style="display:none;" id="closeSidebarBtn">✕</button>
       </div>
-      <div>
-        <button class="alt" onclick="showTab('tab-qr')">View my QR</button>
-        <a class="btn orange" href="tools.html">Open Print Studio</a>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="dashboard" onclick="navigateTo('dashboard')">
+          <span>🏠</span><span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="orders" onclick="navigateTo('orders')">
+          <span>🧾</span><span>Print Orders</span>
+          <span id="sidebarOrderBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-view="studio" onclick="navigateTo('studio')">
+          <span>🎨</span><span>Print Studio</span>
+        </button>
+        <button class="nav-item" data-view="tools" onclick="navigateTo('tools')">
+          <span>✨</span><span>Editing Tools</span>
+        </button>
+        <button class="nav-item" data-view="qr" onclick="navigateTo('qr')">
+          <span>📱</span><span>Shop QR Code</span>
+        </button>
+        <button class="nav-item" data-view="billing" onclick="navigateTo('billing')">
+          <span>💳</span><span>Plan &amp; Billing</span>
+        </button>
+        <button class="nav-item" data-view="settings" onclick="navigateTo('settings')">
+          <span>⚙️</span><span>Shop Settings</span>
+        </button>
+        <button class="nav-item" data-view="guides" onclick="navigateTo('guides')">
+          <span>📘</span><span>Guides</span>
+        </button>
+        <button class="nav-item" data-view="topshops" onclick="navigateTo('topshops')">
+          <span>🏆</span><span>Top Shops</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="nav-item" style="padding:6px 8px;" onclick="showToast('Thanks for rating ScanSePrint 5★!','success')">
+          <span>⭐</span><span>Rate ScanSePrint</span>
+        </button>
+        <a href="https://wa.me/919876543210" target="_blank" class="nav-item" style="padding:6px 8px;color:#15803D;">
+          <span>💬</span><span>WhatsApp Support</span>
+        </a>
+        <div class="trial-box">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-xs">Free trial</span>
+            <span class="badge badge-orange" style="font-size:10px;">22 hours left</span>
+          </div>
+          <div class="text-xs text-muted mt-1">All pro tools unlocked</div>
+          <button class="btn btn-primary btn-xs w-full mt-2" onclick="navigateTo('billing')">Choose a plan</button>
+        </div>
       </div>
-    </div>
+    </aside>
 
-    <!-- Login / Register Form -->
-    <form id="auth" class="card noprint" style="max-width:440px">
-      <h2>Login / Register</h2>
-      <input id="email" type="email" placeholder="Email" required>
-      <input id="pw" type="password" placeholder="Password (6+)" minlength="6" required>
-      <button>Login</button>
-      <button type="button" class="alt" id="reg">Naya account</button>
-    </form>
-
-    <!-- Logged-in App -->
-    <div id="app" class="hide">
-      <!-- TAB 1: DASHBOARD -->
-      <section id="tab-dash" class="tab-sec">
-        <div class="grid-3 noprint">
-          <div class="stat-card"><small>New Orders</small><div id="statNew" class="big">0</div></div>
-          <div class="stat-card"><small>Ready for Pickup</small><div id="statReady" class="big">0</div></div>
-          <div class="stat-card"><small>Pending Payments</small><div id="statPend" class="big">₹0</div></div>
-          <div class="stat-card"><small>Today's Earnings</small><div id="statEarn" class="big">₹0</div></div>
-          <div class="stat-card"><small>Yesterday</small><div id="statYest" class="big">₹0</div></div>
-          <div class="stat-card"><small>This Month</small><div id="statMonth" class="big">₹0</div></div>
-        </div>
-
-        <div class="card noprint">
-          <h2>Quick Actions</h2>
-          <div class="row">
-            <button onclick="showTab('tab-orders')">🧾 View Print Queue</button>
-            <a class="btn alt" href="tools.html">✨ Background Remover &amp; Studio</a>
-            <button class="orange" onclick="showTab('tab-qr')">⬇️ Download Print Poster</button>
+    <!-- Main Area -->
+    <div class="main-area">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="flex items-center gap-2">
+          <button class="btn btn-outline btn-icon" id="openSidebarBtn" onclick="toggleSidebar()" title="Menu">☰</button>
+          <div>
+            <div id="topbarTitle" class="font-bold" style="font-size:16px;line-height:1.1;">Dashboard</div>
+            <div id="topbarSub" class="text-xs text-muted">Wed, 30 Dec</div>
           </div>
         </div>
-      </section>
 
-      <!-- TAB 2: PRINT ORDERS -->
-      <section id="tab-orders" class="tab-sec hide">
-        <div class="card noprint">
-          <div class="row" style="align-items:center;margin-bottom:8px">
-            <h2 style="margin:0">Print Order Queue</h2>
-            <div style="text-align:right">
-              <button class="alt" id="ref">Refresh</button>
-            </div>
-          </div>
+        <div class="flex items-center gap-2">
+          <!-- Language Toggle -->
+          <button class="btn btn-outline btn-xs" id="langToggleBtn" onclick="toggleLanguage()">EN / हिं</button>
 
-          <div class="row" style="margin-bottom:10px">
-            <input id="searchOrder" placeholder="Search token ID or customer name..." oninput="renderOrders()">
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-              <button class="alt" onclick="filterOrders('all')">All</button>
-              <button class="alt" onclick="filterOrders('new')">New</button>
-              <button class="alt" onclick="filterOrders('ready')">Ready</button>
-              <button class="alt" onclick="filterOrders('done')">Done</button>
-              <button class="alt" onclick="filterOrders('cancelled')">Cancelled</button>
-            </div>
-          </div>
-
-          <p><small id="sum"></small></p>
-          <div id="orders"></div>
-        </div>
-      </section>
-
-      <!-- TAB 3: SHOP QR CODE (8 Designs + Ink Saver) -->
-      <section id="tab-qr" class="tab-sec hide">
-        <div class="grid-2">
-          <div class="card noprint">
-            <h2>QR Poster Customize Karein</h2>
-            <label>Poster Design (8 Themes):
-              <select id="posterTheme">
-                <option value="classic">1. Signature Glass</option>
-                <option value="midnight">2. Midnight</option>
-                <option value="ticket">3. Counter Ticket</option>
-                <option value="digital">4. Digital Seva</option>
-                <option value="mini">5. Mini Poster</option>
-                <option value="studio">6. Studio</option>
-                <option value="phone">7. Phone to Print</option>
-                <option value="campus">8. Campus</option>
-                <option value="ratelist">Rate List + QR Poster</option>
-              </select>
-            </label>
-            <label><input type="checkbox" id="inkSaver"> Ink Saver Mode (Black &amp; White Print)</label>
-            <label>Shop Logo (optional):
-              <input id="logoFile" type="file" accept="image/*">
-            </label>
-            <label>Services Line:
-              <input id="servicesLine" value="PDF • Photo • Passport • ID Card Print" oninput="applyPosterTheme()">
-            </label>
-            <div style="margin-top:10px">
-              <button class="orange" id="pposter">Print / Save Poster PDF</button>
-              <button class="alt" id="copyLink">Copy Customer Link</button>
-              <button class="alt" id="copyWa">Copy WhatsApp Msg</button>
-              <button class="alt" id="newqr">Naya QR Code</button>
-            </div>
-          </div>
-
-          <div class="card" id="poster">
-            <img id="plogo" class="hide" style="max-height:60px;margin:0 auto 8px;display:block">
-            <h2 id="pname"></h2>
-            <p id="psub">Scan karein, file bhejein, print lein</p>
-            <div id="qr"></div>
-            <div id="prates" style="font-size:13px;margin:8px 0"></div>
-            <p><small id="url"></small></p>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 4: SHOP SETTINGS (3 Sound Toggles + Advance Rates) -->
-      <section id="tab-settings" class="tab-sec hide">
-        <form id="prof" class="card noprint">
-          <h2>Shop Details &amp; Advance Rates</h2>
-          <div class="grid-2">
-            <div>
-              <input id="name" placeholder="Dukaan ka naam" required>
-              <input id="address" placeholder="Pata (City, State)">
-              <input id="upi" placeholder="UPI ID (jaise name@upi)">
-            </div>
-            <div>
-              <div class="row">
-                <label>B&amp;W Single ₹<input id="bw" type="number" step="0.5" min="0" value="2"></label>
-                <label>B&amp;W Double ₹<input id="bw2" type="number" step="0.5" min="0" value="3"></label>
+          <!-- Notification Bell -->
+          <div class="dropdown">
+            <button class="btn btn-outline btn-icon" onclick="toggleDropdown('notifMenu')" title="Notifications" style="position:relative;">
+              🔔
+              <span id="notifDot" class="hidden" style="position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--primary);"></span>
+            </button>
+            <div id="notifMenu" class="dropdown-menu hidden" style="min-width:280px;">
+              <div class="flex justify-between items-center" style="padding:6px 8px;border-bottom:1px solid var(--border);">
+                <span class="font-bold text-xs">Notifications</span>
+                <button class="btn btn-ghost btn-xs" onclick="markAllNotifsRead()">Mark all read</button>
               </div>
-              <div class="row">
-                <label>Colour Single ₹<input id="color" type="number" step="0.5" min="0" value="10"></label>
-                <label>A3 Print ₹<input id="a3rate" type="number" step="0.5" min="0" value="15"></label>
-              </div>
+              <div id="notifList" style="max-height:240px;overflow-y:auto;padding:6px 0;"></div>
             </div>
           </div>
 
-          <h2 style="margin-top:16px">🔔 Order Notification Sounds</h2>
-          <div class="row">
-            <label><input type="checkbox" id="sndNew" checked> Sound: New Order</label>
-            <label><input type="checkbox" id="sndStart" checked> Sound: Printing Started</label>
-            <label><input type="checkbox" id="sndDone" checked> Sound: Print Done</label>
-          </div>
-
-          <div style="margin-top:12px">
-            <button>Save Settings</button>
-            <button type="button" class="alt" id="out">Logout</button>
-          </div>
-        </form>
-      </section>
-
-      <!-- TAB 5: GUIDES -->
-      <section id="tab-guides" class="tab-sec hide">
-        <div class="card noprint">
-          <h2>📖 Quick Guides</h2>
-          <div class="grid-3">
-            <div class="stat-card"><b>1. QR Poster Lagayein</b><p><small>Shop QR Code tab se apna design chunein aur Print/PDF save karke counter par lagayein.</small></p></div>
-            <div class="stat-card"><b>2. Order Receive Karein</b><p><small>Customer QR scan karke PDF/Photo bhejega. Sound Alert ke sath order queue mein aayega.</small></p></div>
-            <div class="stat-card"><b>3. Free Print Studio</b><p><small>Passport photo (4/6/8/12), ID card, Background remover aur Biodata maker bilkul free hain.</small></p></div>
+          <!-- Profile Menu -->
+          <div class="dropdown">
+            <button class="btn btn-outline btn-sm" onclick="toggleDropdown('profileMenu')">
+              <span id="shopAvatarInitial" style="width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">A</span>
+              <span id="topbarShopName" class="text-xs font-bold">Akash yadav</span>
+            </button>
+            <div id="profileMenu" class="dropdown-menu hidden">
+              <div style="padding:6px 10px;border-bottom:1px solid var(--border);margin-bottom:4px;">
+                <div class="font-bold text-xs" id="menuShopName">Akash yadav</div>
+                <div class="text-xs text-muted">Shop Owner</div>
+              </div>
+              <button class="dropdown-item" onclick="navigateTo('settings');closeAllDropdowns();">⚙️ Shop Settings</button>
+              <button class="dropdown-item" onclick="navigateTo('billing');closeAllDropdowns();">💳 Plans &amp; Billing</button>
+              <button class="dropdown-item" onclick="toggleOrderSound()">
+                <span>🔊 Order sound:</span>
+                <strong id="soundStatusLabel" style="margin-left:auto;color:var(--success);">ON</strong>
+              </button>
+              <a href="customer.html" target="_blank" class="dropdown-item">📱 Open Customer Page</a>
+              <button class="dropdown-item" style="color:var(--danger);" onclick="location.href='login.html'">🚪 Log out</button>
+            </div>
           </div>
         </div>
-      </section>
+      </header>
 
-      <!-- TAB 6: TOP SHOPS -->
-      <section id="tab-top" class="tab-sec hide">
-        <div class="card noprint">
-          <h2>🏆 Top Shops (Leaderboard)</h2>
-          <div class="grid-3">
-            <div class="stat-card"><small>#1 Rank</small><div class="big" style="font-size:18px">Shree E-Mitra</div><small>1,240+ Orders</small></div>
-            <div class="stat-card"><small>#2 Rank</small><div class="big" style="font-size:18px">Digital Seva Kendra</div><small>980+ Orders</small></div>
-            <div class="stat-card"><small>#3 Rank</small><div class="big" style="font-size:18px">Cyber Print Hub</div><small>815+ Orders</small></div>
-          </div>
-        </div>
-      </section>
+      <!-- Auto Print Banner -->
+      <div class="topbar-banner">
+        <span>⚡ Set up automatic printing on your counter PC</span>
+        <button class="btn btn-soft btn-xs" onclick="navigateTo('guides')">Setup Guide →</button>
+      </div>
+
+      <!-- Dynamic SPA View Container -->
+      <main id="mainContent" class="main-content"></main>
     </div>
-  </main>
+  </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Slide-Over Order Details Drawer -->
+  <div id="orderDrawer" class="drawer-backdrop hidden" onclick="if(event.target===this) closeOrderDrawer()">
+    <div class="drawer-panel" id="orderDrawerBody"></div>
+  </div>
+
+  <!-- Universal Modal Container (Print Modal, Confirm Modal, Crop Modal, Color Picker, Calculators) -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal()">
+    <div id="modalBox" class="modal-box"></div>
+  </div>
+
+  <!-- Hidden Print Surface for Clean 100% A4 Printing -->
+  <div id="printSurface" class="hidden"></div>
+
   <script src="config.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="studio.js"></script>
+  <script src="tools.js"></script>
+  <script src="templates.js"></script>
   <script src="shop.js"></script>
 </body>
 </html>
