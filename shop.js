@@ -788,7 +788,7 @@ function renderQrStudio(el) {
     <div class="card card-pad mb-3">
       <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:10px;">
         <div>
-          <div class="font-bold text-sm">Customer link in your QR</div>
+          <div class="font-bold text-sm">Customer link in your QR <span class="badge badge-gray" style="margin-left:6px;font-size:10.5px;">ID: ${shop.id}</span></div>
           <div class="text-xs text-muted" style="word-break:break-all;">${customerUrl}</div>
         </div>
         <div class="flex gap-2" style="flex-wrap:wrap;">

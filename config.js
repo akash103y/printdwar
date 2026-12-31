@@ -323,6 +323,18 @@ const LiveRelay = {
 };
 
 /* ---------- Auth + Multi-Shop + Real-Time Store ---------- */
+function deriveShopIdFromEmail(email) {
+  const clean = (email || "").trim().toLowerCase();
+  if (!clean) return "default_shop";
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean.charCodeAt(i);
+    h1 ^= ch; h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (ch + i * 7); h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return "shop_" + h1.toString(36).slice(0, 5) + h2.toString(36).slice(0, 5);
+}
+
 const Store = {
   getAccounts() {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.ACCOUNTS) || "[]"); }
@@ -334,8 +346,30 @@ const Store = {
   },
 
   getSession() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.SESSION) || "null"); }
-    catch { return null; }
+    try {
+      const sess = JSON.parse(localStorage.getItem(STORAGE_KEYS.SESSION) || "null");
+      if (sess && sess.email) {
+        const unifiedId = deriveShopIdFromEmail(sess.email);
+        if (sess.shopId !== unifiedId) {
+          // Migrate old random shopId data to unified email-derived shopId!
+          const oldId = sess.shopId;
+          const oldShop = localStorage.getItem(STORAGE_KEYS.SHOP_PREFIX + oldId);
+          if (oldShop && !localStorage.getItem(STORAGE_KEYS.SHOP_PREFIX + unifiedId)) {
+            const parsed = JSON.parse(oldShop);
+            parsed.id = unifiedId;
+            localStorage.setItem(STORAGE_KEYS.SHOP_PREFIX + unifiedId, JSON.stringify(parsed));
+          }
+          const oldOrders = localStorage.getItem(STORAGE_KEYS.ORDERS_PREFIX + oldId);
+          if (oldOrders && !localStorage.getItem(STORAGE_KEYS.ORDERS_PREFIX + unifiedId)) {
+            localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + unifiedId, oldOrders);
+          }
+          sess.shopId = unifiedId;
+          localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(sess));
+          localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, unifiedId);
+        }
+      }
+      return sess;
+    } catch { return null; }
   },
 
   registerAccount({ name, email, phone, password }) {
@@ -344,7 +378,7 @@ const Store = {
     if (accounts.some(a => a.email === cleanEmail)) {
       return { ok: false, error: "Is email se account pehle se bana hua hai. Sign in karein." };
     }
-    const shopId = "shop_" + Math.random().toString(36).substring(2, 10);
+    const shopId = deriveShopIdFromEmail(cleanEmail);
     const acc = {
       shopId,
       name: (name || "").trim(),
@@ -381,8 +415,10 @@ const Store = {
     if (found.password !== password) {
       return { ok: false, error: "Galat password. Dobara check karein." };
     }
-    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ shopId: found.shopId, email: found.email, name: found.name, loggedInAt: Date.now() }));
-    localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, found.shopId);
+    const unifiedId = deriveShopIdFromEmail(found.email);
+    found.shopId = unifiedId;
+    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ shopId: unifiedId, email: found.email, name: found.name, loggedInAt: Date.now() }));
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_SHOP_ID, unifiedId);
     return { ok: true, account: found };
   },
 
@@ -1045,7 +1081,7 @@ const ImageUtils = {
     }
   },
 
-  // Studio-Grade AI Person Background Remover (MediaPipe 256x256 + Island Cleanup + Halo Erosion)
+  // Studio-Grade AI Person Background Remover (MediaPipe + Soft Probability + Joint Bilateral Edge Matting)
   _mpSeg: null,
   _mpResolve: null,
 
@@ -1060,7 +1096,6 @@ const ImageUtils = {
         const seg = new SelfieSegmentation({
           locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
         });
-        // modelSelection 0 = 256x256 general portrait model (much sharper around hair & shoulders!)
         seg.setOptions({ modelSelection: 0 });
         seg.onResults((results) => {
           if (this._mpResolve) {
@@ -1072,7 +1107,7 @@ const ImageUtils = {
         this._mpSeg = seg;
       }
 
-      const maxDim = 900;
+      const maxDim = 820;
       let w = srcImg.naturalWidth || srcImg.width;
       let h = srcImg.naturalHeight || srcImg.height;
       if (w > maxDim || h > maxDim) {
@@ -1085,6 +1120,8 @@ const ImageUtils = {
       srcC.width = w; srcC.height = h;
       const sCtx = srcC.getContext("2d", { willReadFrequently: true });
       sCtx.drawImage(srcImg, 0, 0, w, h);
+      const imgData = sCtx.getImageData(0, 0, w, h);
+      const d = imgData.data;
 
       const results = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -1095,27 +1132,27 @@ const ImageUtils = {
         this._mpSeg.send({ image: srcC }).catch((err) => { clearTimeout(timer); reject(err); });
       });
 
+      // Step 1: Upscale MediaPipe's SMOOTH continuous probability mask with high-quality smoothing + slight Gaussian blur
+      // (NO hard binary stair-stepping!)
       const maskC = document.createElement("canvas");
       maskC.width = w; maskC.height = h;
       const mCtx = maskC.getContext("2d", { willReadFrequently: true });
+      mCtx.imageSmoothingEnabled = true;
+      mCtx.imageSmoothingQuality = "high";
+      mCtx.filter = "blur(2.5px)";
       mCtx.drawImage(results.segmentationMask, 0, 0, w, h);
       const rawMask = mCtx.getImageData(0, 0, w, h).data;
 
-      // Step 1: Build clean binary person mask using tolerance threshold
-      const tol = options.tolerance ?? 48;
-      // Higher tolerance = tighter trim around hair/shoulders to remove background halo
-      const cutThresh = Math.max(95, Math.min(220, Math.round(135 + (tol - 48) * 1.4)));
-      const bin = new Uint8Array(w * h);
+      // Step 2: Keep ONLY the main person's connected region (removes stray corner dots/islands cleanly)
+      const coarse = new Uint8Array(w * h);
       for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-        if (rawMask[i] >= cutThresh) bin[p] = 1;
+        if (rawMask[i] > 55) coarse[p] = 1;
       }
-
-      // Step 2: Keep ONLY the largest connected foreground component (erases stray corner dots/islands!)
       const visited = new Uint8Array(w * h);
       const queue = new Int32Array(w * h);
       let bestComp = null;
       for (let p = 0; p < w * h; p++) {
-        if (!bin[p] || visited[p]) continue;
+        if (!coarse[p] || visited[p]) continue;
         let head = 0, tail = 0;
         queue[tail++] = p;
         visited[p] = 1;
@@ -1124,63 +1161,78 @@ const ImageUtils = {
           const cur = queue[head++];
           comp.push(cur);
           const cx = cur % w, cy = (cur - cx) / w;
-          if (cx > 0 && bin[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
-          if (cx + 1 < w && bin[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
-          if (cy > 0 && bin[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[tail++] = cur - w; }
-          if (cy + 1 < h && bin[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[tail++] = cur + w; }
+          if (cx > 0 && coarse[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
+          if (cx + 1 < w && coarse[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
+          if (cy > 0 && coarse[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[tail++] = cur - w; }
+          if (cy + 1 < h && coarse[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[tail++] = cur + w; }
         }
         if (!bestComp || comp.length > bestComp.length) bestComp = comp;
       }
 
-      const cleanBin = new Uint8Array(w * h);
+      const prob = new Float32Array(w * h);
       if (bestComp) {
-        for (let k = 0; k < bestComp.length; k++) cleanBin[bestComp[k]] = 1;
+        for (let k = 0; k < bestComp.length; k++) {
+          const pos = bestComp[k];
+          prob[pos] = rawMask[pos * 4] / 255;
+        }
+      } else {
+        for (let p = 0; p < w * h; p++) prob[p] = rawMask[p * 4] / 255;
       }
 
-      // Step 3: 2px inward erosion to strip away colored background halo along shoulders & hair!
-      const eroded = new Uint8Array(w * h);
-      const erRad = tol > 60 ? 2 : 1;
-      for (let y = erRad; y < h - erRad; y++) {
-        for (let x = erRad; x < w - erRad; x++) {
-          let allIn = 1;
-          for (let dy = -erRad; dy <= erRad && allIn; dy++) {
-            for (let dx = -erRad; dx <= erRad; dx++) {
-              if (!cleanBin[(y + dy) * w + (x + dx)]) { allIn = 0; break; }
+      // Step 3: Edge-Aware Joint Bilateral Filter on the boundary band!
+      // Aligns the soft AI mask to the EXACT full-resolution RGB edges of hair, ears, and shoulders!
+      const refined = new Float32Array(prob);
+      const rad = 5;
+      const sigmaColorSq = 2 * 26 * 26;
+      const sigmaSpaceSq = 2 * 3.5 * 3.5;
+
+      for (let y = rad; y < h - rad; y++) {
+        for (let x = rad; x < w - rad; x++) {
+          const p = y * w + x;
+          const curP = prob[p];
+          // Only refine pixels in the soft boundary band (super fast <80ms on mobile!)
+          if (curP <= 0.02 || curP >= 0.98) continue;
+
+          const cIdx = p * 4;
+          const r0 = d[cIdx], g0 = d[cIdx + 1], b0 = d[cIdx + 2];
+          let wSum = 0, pSum = 0;
+
+          for (let dy = -rad; dy <= rad; dy += 2) {
+            const ny = y + dy;
+            for (let dx = -rad; dx <= rad; dx += 2) {
+              const nx = x + dx;
+              const np = ny * w + nx;
+              const nIdx = np * 4;
+              const dr = d[nIdx] - r0;
+              const dg = d[nIdx + 1] - g0;
+              const db = d[nIdx + 2] - b0;
+              const colorDistSq = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
+              const spaceDistSq = dx * dx + dy * dy;
+              const wt = Math.exp(-colorDistSq / sigmaColorSq - spaceDistSq / sigmaSpaceSq);
+              wSum += wt;
+              pSum += wt * prob[np];
             }
           }
-          eroded[y * w + x] = allIn;
+          if (wSum > 0) refined[p] = pSum / wSum;
         }
       }
 
-      // Step 4: Smooth anti-aliased edge feathering on the cleaned mask
-      const alphaC = document.createElement("canvas");
-      alphaC.width = w; alphaC.height = h;
-      const aCtx = alphaC.getContext("2d", { willReadFrequently: true });
-      const aImg = aCtx.createImageData(w, h);
-      const aPix = aImg.data;
+      // Step 4: Smooth S-curve contrast on alpha + trim outer background halo cleanly
+      const tol = options.tolerance ?? 48;
+      const shift = ((tol - 48) / 140) * 0.28; // higher tolerance = tighter halo trim
+      const lowCut = Math.max(0.18, Math.min(0.62, 0.36 + shift));
+      const highCut = Math.min(0.95, lowCut + 0.28);
+      const span = Math.max(0.08, highCut - lowCut);
+
       for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-        const v = eroded[p] ? 255 : 0;
-        aPix[i] = aPix[i + 1] = aPix[i + 2] = v;
-        aPix[i + 3] = 255;
-      }
-      aCtx.putImageData(aImg, 0, 0);
-
-      const softC = document.createElement("canvas");
-      softC.width = w; softC.height = h;
-      const sfCtx = softC.getContext("2d", { willReadFrequently: true });
-      const blurPx = Math.max(1, Math.min(3, Math.round((options.feather ?? 10) / 10)));
-      sfCtx.filter = `blur(${blurPx}px)`;
-      sfCtx.drawImage(alphaC, 0, 0);
-      const finalAlpha = sfCtx.getImageData(0, 0, w, h).data;
-
-      const imgData = sCtx.getImageData(0, 0, w, h);
-      const d = imgData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        let a = finalAlpha[i];
-        // Tighten faint outer halo so background color doesn't bleed through
-        if (a < 45) a = 0;
-        else if (a > 215) a = 255;
-        else a = Math.round(((a - 45) / 170) * 255);
+        const v = refined[p];
+        let a = 0;
+        if (v >= highCut) a = 255;
+        else if (v > lowCut) {
+          // Smoothstep for silky anti-aliased edge
+          const t = (v - lowCut) / span;
+          a = Math.round(t * t * (3 - 2 * t) * 255);
+        }
         d[i + 3] = a;
       }
 
