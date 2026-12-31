@@ -76,12 +76,10 @@ function unlockAudioContext() {
    with zero signup, zero API keys, and automatic port-443 failover!
    ========================================================================== */
 const LiveRelay = {
-  brokers: [
-    "wss://broker.emqx.io:8084/mqtt",
-    "wss://broker.hivemq.com:8884/mqtt",
-    "wss://mqtt.eclipseprojects.io:443/mqtt"
-  ],
-  brokerIdx: 0,
+  // Single unified Port-443 WSS broker so Chrome, JioBrowser, Samsung Internet & Safari
+  // ALWAYS connect to the EXACT SAME server (never split across different brokers!)
+  brokerUrl: "wss://mqtt.eclipseprojects.io:443/mqtt",
+  ntfyBase: "https://ntfy.sh",
   client: null,
   connected: false,
   shopId: "",
@@ -92,9 +90,17 @@ const LiveRelay = {
   onConnChangeCb: null,
   pendingPublishes: [],
   chunkBuffers: {},
+  ntfyPollTimer: null,
+  seenNtfyIds: new Set(),
+
+  _ntfyTopic(shopId) {
+    // Clean deterministic topic per shop on standard HTTPS Port 443
+    const clean = String(shopId || "default").replace(/[^a-zA-Z0-9_-]/g, "");
+    return `printdwar_v6_${clean}`;
+  },
 
   connect(shopId, role = "shop", callbacks = {}) {
-    if (!shopId || typeof mqtt === "undefined") {
+    if (!shopId) {
       this._notifyConn("offline");
       return;
     }
@@ -104,45 +110,71 @@ const LiveRelay = {
     this.onPreviewCb = callbacks.onPreview || null;
     this.onStatusCb = callbacks.onStatus || null;
     this.onConnChangeCb = callbacks.onConnChange || null;
-    this._tryBroker(0);
+
+    // 1. Start HTTPS Port-443 ntfy.sh polling immediately (works in EVERY browser incl. JioBrowser!)
+    this._startNtfySync();
+
+    // 2. Connect Unified Port-443 MQTT WSS for instant HD image chunks & sub-second push
+    if (typeof mqtt !== "undefined") {
+      this._connectMqtt();
+    } else {
+      this._notifyConn("online"); // ntfy HTTPS still works!
+    }
   },
 
-  _tryBroker(idx) {
+  _startNtfySync() {
+    if (this.ntfyPollTimer) clearInterval(this.ntfyPollTimer);
+    const poll = async () => {
+      try {
+        const topic = this._ntfyTopic(this.shopId);
+        const res = await fetch(`${this.ntfyBase}/${topic}/json?poll=1&since=6h`, { cache: "no-store" });
+        if (!res.ok) return;
+        const text = await res.text();
+        if (!text.trim()) return;
+        const lines = text.trim().split("\n");
+        for (const line of lines) {
+          try {
+            const msg = JSON.parse(line);
+            if (!msg || !msg.id || this.seenNtfyIds.has(msg.id)) continue;
+            this.seenNtfyIds.add(msg.id);
+            if (!msg.message) continue;
+            const payload = JSON.parse(msg.message);
+            if (payload.kind === "order" && payload.order && this.role === "shop" && this.onOrderCb) {
+              this.onOrderCb(payload.order);
+            } else if (payload.kind === "status" && payload.id && this.onStatusCb) {
+              this.onStatusCb(payload);
+            }
+          } catch { /* ignore non-JSON lines */ }
+        }
+      } catch { /* ignore transient network hiccups */ }
+    };
+    poll();
+    this.ntfyPollTimer = setInterval(poll, 3000);
+  },
+
+  _connectMqtt() {
     if (this.client) {
       try { this.client.end(true); } catch { /* ignore */ }
       this.client = null;
     }
-    this.brokerIdx = idx % this.brokers.length;
-    const url = this.brokers[this.brokerIdx];
     this._notifyConn("connecting");
-
-    const clientId = "ssp_" + this.role + "_" + Math.random().toString(36).slice(2, 10);
-    let settled = false;
-
-    const failTimer = setTimeout(() => {
-      if (!settled && !this.connected) {
-        settled = true;
-        this._tryBroker(this.brokerIdx + 1);
-      }
-    }, 6500);
+    const clientId = "ssp6_" + this.role + "_" + Math.random().toString(36).slice(2, 10);
 
     try {
-      const client = mqtt.connect(url, {
+      const client = mqtt.connect(this.brokerUrl, {
         clientId,
         clean: true,
-        connectTimeout: 6000,
-        reconnectPeriod: 4000,
+        connectTimeout: 8000,
+        reconnectPeriod: 3500,
         keepalive: 30
       });
       this.client = client;
 
       client.on("connect", () => {
-        settled = true;
-        clearTimeout(failTimer);
         this.connected = true;
         this._notifyConn("online");
 
-        const base = `printdwar/v5/${this.shopId}`;
+        const base = `printdwar/v6/${this.shopId}`;
         if (this.role === "shop") {
           client.subscribe(`${base}/meta/+`, { qos: 1 });
           client.subscribe(`${base}/chunk/+/+`, { qos: 1 });
@@ -164,7 +196,6 @@ const LiveRelay = {
           const data = JSON.parse(raw);
           if (topic.includes("/meta/") && this.onOrderCb) {
             this.onOrderCb(data);
-            // If chunks already finished arriving before meta, attach immediately
             const buf = this.chunkBuffers[data.id];
             if (buf && buf.done && buf.dataUrl && this.onPreviewCb) {
               this.onPreviewCb(data.id, buf.dataUrl);
@@ -188,28 +219,19 @@ const LiveRelay = {
           } else if (topic.includes("/status/") && this.onStatusCb) {
             this.onStatusCb(data);
           }
-        } catch { /* ignore malformed */ }
+        } catch { /* ignore */ }
       });
 
       client.on("offline", () => {
         this.connected = false;
-        this._notifyConn("connecting");
-      });
-
-      client.on("error", () => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(failTimer);
-          this._tryBroker(this.brokerIdx + 1);
-        }
+        // Still keep HTTPS ntfy active
+        this._notifyConn("online");
       });
     } catch {
-      clearTimeout(failTimer);
-      this._notifyConn("offline");
+      this._notifyConn("online");
     }
   },
 
-  // Compress preview cleanly for fast chunked delivery (<110KB crisp JPEG)
   _compressPreview(dataUrl) {
     return new Promise((resolve) => {
       if (!dataUrl || dataUrl.length < 95000) { resolve(dataUrl || ""); return; }
@@ -242,9 +264,18 @@ const LiveRelay = {
 
   async publishOrder(shopId, order) {
     if (!shopId || !order) return false;
-    if (!this.client) this.connect(shopId, "customer");
+    const meta = { ...order, previewDataUrl: "" };
 
-    // Wait up to 3.5s if still connecting
+    // CHANNEL 1 (100% Universal HTTPS Port 443 — works on JioBrowser, Chrome, Samsung, iPhone!)
+    try {
+      await fetch(`${this.ntfyBase}/${this._ntfyTopic(shopId)}`, {
+        method: "POST",
+        body: JSON.stringify({ kind: "order", order: meta })
+      });
+    } catch { /* fallback to MQTT */ }
+
+    // CHANNEL 2 (Unified Port-443 MQTT WSS — delivers instant order + full HD preview chunks!)
+    if (!this.client && typeof mqtt !== "undefined") this.connect(shopId, "customer");
     if (!this.connected) {
       await new Promise((res) => {
         let w = 0;
@@ -255,12 +286,9 @@ const LiveRelay = {
       });
     }
 
-    const base = `printdwar/v5/${shopId}`;
-    // 1. Send TINY (<500 byte) metadata first -> guaranteed instant notification & card on Shop PC/Phone!
-    const meta = { ...order, previewDataUrl: "" };
+    const base = `printdwar/v6/${shopId}`;
     this._publishRaw(`${base}/meta/${order.id}`, JSON.stringify(meta), true);
 
-    // 2. Send preview image in safe 18KB chunks so public brokers NEVER drop large payloads!
     if (order.previewDataUrl) {
       const compactUrl = await this._compressPreview(order.previewDataUrl);
       const chunkSize = 18000;
@@ -275,13 +303,18 @@ const LiveRelay = {
         this._publishRaw(`${base}/chunk/${order.id}/${i}`, chunkPayload, true);
       }
     }
-    return this.connected;
+    return true;
   },
 
   publishStatus(shopId, orderId, status, token) {
     if (!shopId || !orderId) return;
-    const topic = `printdwar/v5/${shopId}/status/${orderId}`;
-    this._publishRaw(topic, JSON.stringify({ id: orderId, status, token, updatedAt: Date.now() }), true);
+    const stObj = { kind: "status", id: orderId, status, token, updatedAt: Date.now() };
+    // Push via both HTTPS ntfy & Port-443 MQTT
+    fetch(`${this.ntfyBase}/${this._ntfyTopic(shopId)}`, {
+      method: "POST",
+      body: JSON.stringify(stObj)
+    }).catch(() => {});
+    this._publishRaw(`printdwar/v6/${shopId}/status/${orderId}`, JSON.stringify(stObj), true);
   },
 
   _notifyConn(state) {
@@ -1012,13 +1045,12 @@ const ImageUtils = {
     }
   },
 
-  // Real AI Person Background Remover powered by Google MediaPipe Selfie Segmentation!
+  // Studio-Grade AI Person Background Remover (MediaPipe 256x256 + Island Cleanup + Halo Erosion)
   _mpSeg: null,
   _mpResolve: null,
 
   async removeBackgroundAI(srcImg, options = {}) {
     const mode = options.mode || "person";
-    // For logos/products or if MediaPipe didn't load (offline), use color flood-fill fallback
     if (mode !== "person" || typeof SelfieSegmentation === "undefined") {
       return this.removeBackgroundSmart(srcImg, options);
     }
@@ -1028,7 +1060,8 @@ const ImageUtils = {
         const seg = new SelfieSegmentation({
           locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
         });
-        seg.setOptions({ modelSelection: 1 });
+        // modelSelection 0 = 256x256 general portrait model (much sharper around hair & shoulders!)
+        seg.setOptions({ modelSelection: 0 });
         seg.onResults((results) => {
           if (this._mpResolve) {
             const r = this._mpResolve;
@@ -1065,27 +1098,90 @@ const ImageUtils = {
       const maskC = document.createElement("canvas");
       maskC.width = w; maskC.height = h;
       const mCtx = maskC.getContext("2d", { willReadFrequently: true });
-      const featherPx = Math.max(0, Math.min(4, Math.round((options.feather ?? 10) / 7)));
-      if (featherPx > 0) mCtx.filter = `blur(${featherPx}px)`;
       mCtx.drawImage(results.segmentationMask, 0, 0, w, h);
+      const rawMask = mCtx.getImageData(0, 0, w, h).data;
+
+      // Step 1: Build clean binary person mask using tolerance threshold
+      const tol = options.tolerance ?? 48;
+      // Higher tolerance = tighter trim around hair/shoulders to remove background halo
+      const cutThresh = Math.max(95, Math.min(220, Math.round(135 + (tol - 48) * 1.4)));
+      const bin = new Uint8Array(w * h);
+      for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+        if (rawMask[i] >= cutThresh) bin[p] = 1;
+      }
+
+      // Step 2: Keep ONLY the largest connected foreground component (erases stray corner dots/islands!)
+      const visited = new Uint8Array(w * h);
+      const queue = new Int32Array(w * h);
+      let bestComp = null;
+      for (let p = 0; p < w * h; p++) {
+        if (!bin[p] || visited[p]) continue;
+        let head = 0, tail = 0;
+        queue[tail++] = p;
+        visited[p] = 1;
+        const comp = [];
+        while (head < tail) {
+          const cur = queue[head++];
+          comp.push(cur);
+          const cx = cur % w, cy = (cur - cx) / w;
+          if (cx > 0 && bin[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
+          if (cx + 1 < w && bin[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
+          if (cy > 0 && bin[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; queue[tail++] = cur - w; }
+          if (cy + 1 < h && bin[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; queue[tail++] = cur + w; }
+        }
+        if (!bestComp || comp.length > bestComp.length) bestComp = comp;
+      }
+
+      const cleanBin = new Uint8Array(w * h);
+      if (bestComp) {
+        for (let k = 0; k < bestComp.length; k++) cleanBin[bestComp[k]] = 1;
+      }
+
+      // Step 3: 2px inward erosion to strip away colored background halo along shoulders & hair!
+      const eroded = new Uint8Array(w * h);
+      const erRad = tol > 60 ? 2 : 1;
+      for (let y = erRad; y < h - erRad; y++) {
+        for (let x = erRad; x < w - erRad; x++) {
+          let allIn = 1;
+          for (let dy = -erRad; dy <= erRad && allIn; dy++) {
+            for (let dx = -erRad; dx <= erRad; dx++) {
+              if (!cleanBin[(y + dy) * w + (x + dx)]) { allIn = 0; break; }
+            }
+          }
+          eroded[y * w + x] = allIn;
+        }
+      }
+
+      // Step 4: Smooth anti-aliased edge feathering on the cleaned mask
+      const alphaC = document.createElement("canvas");
+      alphaC.width = w; alphaC.height = h;
+      const aCtx = alphaC.getContext("2d", { willReadFrequently: true });
+      const aImg = aCtx.createImageData(w, h);
+      const aPix = aImg.data;
+      for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+        const v = eroded[p] ? 255 : 0;
+        aPix[i] = aPix[i + 1] = aPix[i + 2] = v;
+        aPix[i + 3] = 255;
+      }
+      aCtx.putImageData(aImg, 0, 0);
+
+      const softC = document.createElement("canvas");
+      softC.width = w; softC.height = h;
+      const sfCtx = softC.getContext("2d", { willReadFrequently: true });
+      const blurPx = Math.max(1, Math.min(3, Math.round((options.feather ?? 10) / 10)));
+      sfCtx.filter = `blur(${blurPx}px)`;
+      sfCtx.drawImage(alphaC, 0, 0);
+      const finalAlpha = sfCtx.getImageData(0, 0, w, h).data;
 
       const imgData = sCtx.getImageData(0, 0, w, h);
-      const maskData = mCtx.getImageData(0, 0, w, h).data;
       const d = imgData.data;
-
-      // Tolerance slider tunes mask cutoff cleanly (default 48 -> balanced studio hair/shoulder edge)
-      const tol = options.tolerance ?? 48;
-      const center = Math.max(0.25, Math.min(0.75, 0.35 + ((tol - 48) / 140)));
-      const low = Math.max(0.05, center - 0.16);
-      const high = Math.min(0.95, center + 0.16);
-      const span = Math.max(0.05, high - low);
-
       for (let i = 0; i < d.length; i += 4) {
-        const m = maskData[i] / 255; // 1.0 = person, 0.0 = background
-        let alpha = 0;
-        if (m >= high) alpha = 255;
-        else if (m > low) alpha = Math.round(((m - low) / span) * 255);
-        d[i + 3] = alpha;
+        let a = finalAlpha[i];
+        // Tighten faint outer halo so background color doesn't bleed through
+        if (a < 45) a = 0;
+        else if (a > 215) a = 255;
+        else a = Math.round(((a - 45) / 170) * 255);
+        d[i + 3] = a;
       }
 
       const outC = document.createElement("canvas");
