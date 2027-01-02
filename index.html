@@ -1,268 +1,29 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PrintDwar — Free QR Printing, Aadhaar Auto-Crop &amp; Passport Photo Maker</title>
-  <meta name="description" content="PrintDwar is a 100% free QR-based printing software for local print shops, Xerox centres, and cyber cafes in India. Customers scan QR to print PDFs, auto-crop Aadhaar/PAN cards on A4, and make passport photos with AI background removal." />
-  <meta name="keywords" content="PrintDwar, Print Dwar, QR printing software, free print shop software, Aadhaar PAN auto crop A4, passport photo maker online free, cyber cafe print software, ScanSePrint" />
-  <meta name="robots" content="index, follow" />
-  <meta name="author" content="PrintDwar" />
-  <link rel="canonical" href="https://akash103y.github.io/printdwar/" />
+  <title>Redirecting to PrintDwar...</title>
+  <meta http-equiv="refresh" content="2; url=https://print.akash103y.workers.dev/" />
+  <script>
+    (function () {
+      var target = "https://print.akash103y.workers.dev";
+      var path = window.location.pathname.replace(/^\/printdwar/i, "") || "/";
+      var newUrl = target + path + window.location.search + window.location.hash;
 
-  <!-- Open Graph / Social Sharing -->
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="PrintDwar" />
-  <meta property="og:title" content="PrintDwar — 100% Free QR Printing for Print Shops &amp; Cyber Cafes" />
-  <meta property="og:description" content="Scan QR to print PDFs, auto-crop Aadhaar/PAN cards, remove photo backgrounds with AI, and print passport sheets — 100% free forever." />
-  <meta property="og:url" content="https://akash103y.github.io/printdwar/" />
-
-  <!-- Structured Data for Google Search (Brand Name: PrintDwar) -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "PrintDwar",
-    "alternateName": ["Print Dwar", "PrintDwar QR Print"],
-    "url": "https://akash103y.github.io/printdwar/",
-    "applicationCategory": "BusinessApplication",
-    "operatingSystem": "Web, Android, Windows",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "INR"
-    },
-    "description": "100% Free QR-based self-service printing platform for local print shops, Xerox centres, and cyber cafes. Includes Aadhaar/PAN A4 auto-crop, AI background remover, passport photo studio, and instant counter orders."
-  }
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.unregister(); });
+        }).finally(function () {
+          window.location.replace(newUrl);
+        });
+      } else {
+        window.location.replace(newUrl);
+      }
+    })();
   </script>
-  <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <!-- Top Announcement (100% Free) -->
-  <div class="top-announce">
-    100% Free Digital Print Shop Software — No Subscription · No Commission · Unlimited QR Orders
-  </div>
-
-  <!-- Sticky Navigation -->
-  <header class="landing-nav">
-    <div class="container landing-nav-inner">
-      <a href="index.html" class="brand-logo">
-        <span class="brand-icon">🖨️</span>
-        <span>PrintDwar</span>
-      </a>
-      <nav class="nav-links">
-        <a href="#home">Home</a>
-        <a href="#tools">Tools</a>
-        <a href="#how-it-works">How it works</a>
-        <a href="#features">Features</a>
-        <a href="#faqs">FAQs</a>
-        <a href="https://wa.me/916377625255" target="_blank" style="color:var(--success);font-weight:700;">WhatsApp: 6377625255</a>
-        <a href="login.html">Log in</a>
-      </nav>
-      <div class="flex items-center gap-2">
-        <a href="login.html" class="btn btn-outline btn-sm">Sign in</a>
-        <a href="login.html?mode=signup" class="btn btn-primary btn-sm">Create Free Shop QR</a>
-        <button class="mobile-menu-btn" onclick="document.getElementById('mobileNav').classList.toggle('hidden')" aria-label="Menu">☰</button>
-      </div>
-    </div>
-    <!-- Mobile Menu Drawer -->
-    <div id="mobileNav" class="hidden" style="background:#fff;border-top:1px solid var(--border);padding:14px 20px;">
-      <div class="flex-col gap-2" style="font-size:14px;font-weight:600;">
-        <a href="#home" onclick="this.closest('#mobileNav').classList.add('hidden')">Home</a>
-        <a href="#tools" onclick="this.closest('#mobileNav').classList.add('hidden')">Tools</a>
-        <a href="#how-it-works" onclick="this.closest('#mobileNav').classList.add('hidden')">How it works</a>
-        <a href="#features" onclick="this.closest('#mobileNav').classList.add('hidden')">Features</a>
-        <a href="#faqs" onclick="this.closest('#mobileNav').classList.add('hidden')">FAQs</a>
-        <a href="https://wa.me/916377625255" target="_blank" style="color:var(--success);">💬 WhatsApp Support (6377625255)</a>
-        <a href="login.html?mode=signup" style="color:var(--primary);">Create Free Shop QR →</a>
-        <a href="login.html">Sign in to Shop Panel</a>
-      </div>
-    </div>
-  </header>
-
-  <!-- Hero Section -->
-  <section id="home" class="hero-section">
-    <div class="container hero-grid">
-      <div>
-        <span class="eyebrow">100% FREE QR PRINTING FOR LOCAL SHOPS &amp; CYBER CAFES</span>
-        <h1 class="hero-title">PrintDwar — Scan se print.<br /><span>Free QR printing</span> for your shop counter.</h1>
-        <p class="hero-sub">
-          Free scan-to-print software for cyber cafes, Xerox centres and print shops. Customers scan your counter QR, upload a file or click a photo, auto-crop Aadhaar/PAN or make passport photos, and send directly to your counter.
-        </p>
-        <div class="flex items-center gap-2" style="flex-wrap:wrap;">
-          <a href="login.html?mode=signup" class="btn btn-primary btn-lg">Create your free shop QR →</a>
-          <a href="login.html" class="btn btn-outline btn-lg">Shop Owner Login</a>
-        </div>
-        <p class="text-xs text-muted mt-2">✓ 100% Free Forever · No card or plan needed · Works with any printer</p>
-      </div>
-
-      <div class="hero-visual">
-        <div class="hero-mockup-row">
-          <div class="mock-phone">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-bold">PrintDwar</span>
-              <span class="badge badge-orange">Step 1 / 3</span>
-            </div>
-            <div style="background:var(--primary-light);border:1.5px dashed var(--primary);border-radius:10px;padding:16px 8px;text-align:center;margin-bottom:10px;">
-              <div style="font-size:22px;">📄</div>
-              <div class="text-xs font-bold mt-1">PDF ya photo</div>
-              <div style="background:var(--primary);color:#fff;font-size:10px;font-weight:700;padding:4px 10px;border-radius:6px;display:inline-block;margin-top:6px;">File chunein</div>
-            </div>
-            <div class="flex-col gap-1">
-              <div style="font-size:10.5px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-weight:600;">🪪 Aadhaar / PAN card</div>
-              <div style="font-size:10.5px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-weight:600;">📸 Passport photo</div>
-              <div style="font-size:10.5px;padding:6px 8px;border:1px solid var(--border);border-radius:7px;font-weight:600;">📝 Resume / Biodata</div>
-            </div>
-          </div>
-
-          <div class="mock-standee">
-            <div style="background:var(--primary);color:#fff;font-size:11px;font-weight:800;padding:5px;border-radius:8px;margin-bottom:10px;">SCAN TO PRINT</div>
-            <div style="width:110px;height:110px;margin:0 auto 10px;background:#18181B;border-radius:10px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:10px;">
-              <div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div>
-              <div></div><div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div></div>
-              <div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div><div style="background:var(--primary);border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div>
-              <div></div><div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div></div>
-              <div style="background:#fff;border-radius:2px;"></div><div></div><div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div><div style="background:#fff;border-radius:2px;"></div>
-            </div>
-            <div class="text-xs font-bold">No WhatsApp needed</div>
-            <div class="text-xs text-muted">Scan → Upload → Collect</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Highlights Strip -->
-    <div class="container">
-      <div class="win-strip">
-        <div>
-          <div class="font-bold text-sm">🎁 100% Free Forever</div>
-          <p class="text-xs text-muted mt-1" style="margin:4px 0 0;">All pro tools — Print Studio, Auto Crop, BG Remover &amp; Templates — completely free.</p>
-        </div>
-        <div>
-          <div class="font-bold text-sm">🪪 Auto Aadhaar &amp; Passport Tools</div>
-          <p class="text-xs text-muted mt-1" style="margin:4px 0 0;">Smart edge detection crops ID cards automatically and cleans shadows for crisp A4 prints.</p>
-        </div>
-        <div>
-          <div class="font-bold text-sm">🖨️ Works with Any Printer</div>
-          <p class="text-xs text-muted mt-1" style="margin:4px 0 0;">Print from PC browser or Android phone (Mopria / Wi-Fi Direct) with 1 click.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Four Steps -->
-  <section id="how-it-works" class="section" style="padding-top:10px;">
-    <div class="container">
-      <span class="eyebrow">A SMALL CHANGE AT THE COUNTER</span>
-      <h2 class="section-title">Four steps. One less queue headache.</h2>
-      <div class="grid-4 mt-4">
-        <div class="step-card">
-          <div class="step-num">01</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Scan the shop QR</h3>
-          <p class="text-sm text-muted" style="margin:0;">Open the shop's print page on any phone. No app to install.</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">02</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Add your file</h3>
-          <p class="text-sm text-muted" style="margin:0;">Choose a PDF or photo, click with camera, or make ID / Passport sheet.</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">03</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Review the order</h3>
-          <p class="text-sm text-muted" style="margin:0;">Check live A4 preview, Saaf/B&amp;W scan filter, and copies.</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">04</div>
-          <h3 style="margin:0 0 6px;font-size:16px;">Print and collect</h3>
-          <p class="text-sm text-muted" style="margin:0;">Get a Token number and live pickup status right on your phone.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Bento Features Grid -->
-  <section id="features" class="section">
-    <div class="container">
-      <span class="eyebrow">EVERYTHING FREE IN SCANSEPRINT</span>
-      <h2 class="section-title">One QR. Every print job sorted.</h2>
-      <div class="grid-3 mt-4" id="tools">
-        <div class="bento-card">
-          <span class="badge badge-orange">CUSTOMER PHONE</span>
-          <h3 style="margin:10px 0 6px;">Camera se print</h3>
-          <p class="text-sm text-muted">Customers click photos straight from phone camera and get clean shadow-free A4 prints.</p>
-        </div>
-        <div class="bento-card">
-          <span class="badge badge-orange">ID CARDS</span>
-          <h3 style="margin:10px 0 6px;">Aadhaar / PAN auto-crop on A4</h3>
-          <p class="text-sm text-muted">Front &amp; back photos auto-cropped, shadow-cleaned and placed at exact 85.6 × 54 mm size on one A4 page.</p>
-        </div>
-        <div class="bento-card bento-orange">
-          <span class="badge" style="background:rgba(255,255,255,0.2);color:#fff;">PRINT STUDIO</span>
-          <h3 style="margin:10px 0 6px;color:#fff;">Passport Photo Sheets</h3>
-          <p class="text-sm" style="color:#FFEDD5;">Generate 6 to 36 passport photos (35×45 mm) with cutting lines, drag-resize, brightness &amp; 300 DPI PDF export.</p>
-        </div>
-        <div class="bento-card bento-dark">
-          <span class="badge" style="background:#3F3F46;color:#fff;">SHOP TOOLS</span>
-          <h3 style="margin:10px 0 6px;color:#fff;">Auto Crop &amp; Scan Editor</h3>
-          <p class="text-sm" style="color:#D4D4D8;">4-corner perspective straighten, B&amp;W / Saaf scan filters, highlight, whiteout, signature &amp; fine-tune sliders.</p>
-        </div>
-        <div class="bento-card">
-          <span class="badge badge-blue">BACKGROUND REMOVER</span>
-          <h3 style="margin:10px 0 6px;">Smart Background Remover</h3>
-          <p class="text-sm text-muted">Remove photo backgrounds, swap to White/Blue/Red/Custom colour, touch-up brush &amp; send straight to Passport Studio.</p>
-        </div>
-        <div class="bento-card">
-          <span class="badge badge-green">READY TEMPLATES</span>
-          <h3 style="margin:10px 0 6px;">Biodata, Resume &amp; Cards</h3>
-          <p class="text-sm text-muted">6 Marriage Biodata designs, 3 Resume/CV templates, Application Letters, Shaadi &amp; Invitation cards in Hindi &amp; English.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- FAQ Accordion -->
-  <section id="faqs" class="section" style="padding-top:10px;">
-    <div class="container" style="max-width:780px;">
-      <span class="eyebrow">PRINT SHOP FAQ</span>
-      <h2 class="section-title mb-3">Before your first print job.</h2>
-      <div class="faq-item open">
-        <button class="faq-q" onclick="this.parentElement.classList.toggle('open')">
-          <span>Is ScanSePrint really 100% free?</span><span>+</span>
-        </button>
-        <div class="faq-a">Yes! All features — Shop QR, Print Studio, Aadhaar/PAN auto-crop, Background Remover, and Ready Templates — are completely free with no subscription or hidden charges.</div>
-      </div>
-      <div class="faq-item">
-        <button class="faq-q" onclick="this.parentElement.classList.toggle('open')">
-          <span>Can I use my existing printer?</span><span>+</span>
-        </button>
-        <div class="faq-a">Yes, it works with any USB, Wi-Fi, or network printer connected to your computer or Android phone (via Mopria / HP / Canon / Epson print service).</div>
-      </div>
-      <div class="faq-item">
-        <button class="faq-q" onclick="this.parentElement.classList.toggle('open')">
-          <span>Need help setting up your shop?</span><span>+</span>
-        </button>
-        <div class="faq-a">Message us directly on WhatsApp at <strong>6377625255</strong> for quick setup support.</div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Footer -->
-  <footer class="landing-footer">
-    <div class="container flex justify-between items-center" style="flex-wrap:wrap;gap:16px;">
-      <div>
-        <div class="brand-logo" style="color:#fff;">
-          <span class="brand-icon">🖨️</span>
-          <span>PrintDwar</span>
-        </div>
-        <p class="text-xs mt-2" style="margin:6px 0 0;">100% Free Local QR Printing Platform.</p>
-      </div>
-      <div class="flex gap-3 text-xs">
-        <a href="login.html">Shop Login</a>
-        <a href="login.html?mode=signup">Create Free Shop</a>
-        <a href="https://wa.me/916377625255" target="_blank" style="color:#4ADE80;font-weight:700;">WhatsApp Support: 6377625255</a>
-      </div>
-      <div class="text-xs">© 2026 ScanSePrint. Free Forever.</div>
-    </div>
-  </footer>
+<body style="font-family:sans-serif;text-align:center;padding:40px;">
+  <p>नई PrintDwar साइट पर ले जाया जा रहा है...</p>
+  <p><a href="https://print.akash103y.workers.dev/">यहाँ क्लिक करें</a></p>
 </body>
 </html>
