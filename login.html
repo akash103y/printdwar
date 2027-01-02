@@ -1,196 +1,29 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign in to your shop — PrintDwar</title>
-  <link rel="stylesheet" href="style.css" />
-  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
-</head>
-<body>
-  <div class="top-announce">
-    100% Free Digital Print Shop — Create your shop QR in 30 seconds
-  </div>
-  <header class="landing-nav">
-    <div class="container landing-nav-inner">
-      <a href="index.html" class="brand-logo">
-        <span class="brand-icon">🖨️</span>
-        <span>PrintDwar</span>
-      </a>
-      <div class="flex items-center gap-2">
-        <a href="index.html" class="btn btn-ghost btn-sm">← Back to Home</a>
-        <a href="https://wa.me/916377625255" target="_blank" class="btn btn-outline btn-sm" style="color:var(--success);">💬 6377625255</a>
-      </div>
-    </div>
-  </header>
-
-  <main class="auth-wrapper">
-    <!-- Left Value Prop -->
-    <div>
-      <span class="eyebrow">● 100% FREE FOREVER · SHOP OWNER PANEL</span>
-      <h1 class="hero-title" style="font-size:clamp(30px,4vw,44px);">Create your<br /><span>shop QR code.</span></h1>
-      <p class="hero-sub">
-        Create your free shop account, enter your own shop details and download your printable QR poster. Zero subscription, zero commission.
-      </p>
-
-      <div class="flex-col gap-2" style="max-width:440px;">
-        <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:flex-start;">
-          <span style="font-size:20px;">🎁</span>
-          <div>
-            <div class="font-bold text-sm">100% Free — All Tools Included</div>
-            <div class="text-xs text-muted">Print Studio, Auto Crop, Background Remover &amp; Ready Templates unlocked free.</div>
-          </div>
-        </div>
-        <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:flex-start;">
-          <span style="font-size:20px;">🖨️</span>
-          <div>
-            <div class="font-bold text-sm">Printer setup</div>
-            <div class="text-xs text-muted">Print jobs from your shop computer or Android phone.</div>
-          </div>
-        </div>
-        <div class="card" style="padding:14px 16px;display:flex;gap:12px;align-items:flex-start;">
-          <span style="font-size:20px;">📋</span>
-          <div>
-            <div class="font-bold text-sm">Clean Blank Setup</div>
-            <div class="text-xs text-muted">Fill your own shop name, phone, rates &amp; UPI directly after signup.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Right Auth Card -->
-    <div class="auth-card">
-      <h2 id="authTitle" style="margin:0 0 4px;font-size:22px;font-weight:800;">Sign in to your shop</h2>
-      <p id="authSubtitle" class="text-xs text-muted mb-3">Enter your registered email &amp; password to open your shop panel.</p>
-
-      <div class="auth-tabs">
-        <button id="tabSignup" class="auth-tab" onclick="switchAuthMode('signup')">Create account</button>
-        <button id="tabSignin" class="auth-tab active" onclick="switchAuthMode('signin')">Sign in</button>
-      </div>
-
-      <div id="authErrorBox" class="hidden mb-3" style="background:var(--danger-bg);color:var(--danger);padding:10px 12px;border-radius:8px;font-size:12.5px;font-weight:600;"></div>
-
-      <form id="authForm" onsubmit="handleAuthSubmit(event)">
-        <div id="signupOnlyFields" class="hidden">
-          <div class="form-group">
-            <label class="form-label">Shop / Owner Name *</label>
-            <input type="text" id="authName" class="form-control" placeholder="Apni dukaan ya apna naam likhein" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">WhatsApp number (optional)</label>
-            <input type="tel" id="authPhone" class="form-control" placeholder="10-digit mobile number" />
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Email address *</label>
-          <input type="email" id="authEmail" class="form-control" placeholder="you@example.com" required />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Password *</label>
-          <input type="password" id="authPassword" class="form-control" placeholder="Min 4 characters" minlength="4" required />
-        </div>
-
-        <button type="submit" id="authSubmitBtn" class="btn btn-primary w-full btn-lg">Sign in</button>
-        <div id="forgotPwWrap" class="text-center mt-2">
-          <button type="button" class="btn btn-ghost btn-xs" onclick="handleForgotPassword()">Forgot password?</button>
-        </div>
-      </form>
-
-      <p class="text-xs text-muted text-center mt-3" style="margin-bottom:0;">
-        Help chahiye? <a href="https://wa.me/916377625255" target="_blank" style="color:var(--success);font-weight:700;">WhatsApp Support: 6377625255</a>
-      </p>
-    </div>
-  </main>
-
-  <script src="config.js"></script>
+  <title>Redirecting to PrintDwar...</title>
+  <meta http-equiv="refresh" content="2; url=https://print.akash103y.workers.dev/" />
   <script>
-    // If already logged in, redirect to shop.html
-    if (Store.getSession()) {
-      location.href = "shop.html";
-    }
+    (function () {
+      var target = "https://print.akash103y.workers.dev";
+      var path = window.location.pathname.replace(/^\/printdwar/i, "") || "/";
+      var newUrl = target + path + window.location.search + window.location.hash;
 
-    let currentMode = new URLSearchParams(location.search).get("mode") === "signup" ? "signup" : "signin";
-    switchAuthMode(currentMode);
-
-    function switchAuthMode(mode) {
-      currentMode = mode;
-      document.getElementById("authErrorBox").classList.add("hidden");
-      document.getElementById("tabSignup").classList.toggle("active", mode === "signup");
-      document.getElementById("tabSignin").classList.toggle("active", mode === "signin");
-      document.getElementById("signupOnlyFields").classList.toggle("hidden", mode !== "signup");
-      const fpw = document.getElementById("forgotPwWrap");
-      if (fpw) fpw.classList.toggle("hidden", mode === "signup");
-      document.getElementById("authName").required = (mode === "signup");
-      document.getElementById("authTitle").textContent = mode === "signup" ? "Create your free shop account" : "Sign in to your shop";
-      document.getElementById("authSubtitle").textContent = mode === "signup"
-        ? "Apni dukaan ka account banayein — sabhi tools 100% free hain."
-        : "Apne registered email aur password se login karein.";
-      document.getElementById("authSubmitBtn").textContent = mode === "signup" ? "Create free account" : "Sign in";
-    }
-
-    function showAuthError(msg) {
-      const box = document.getElementById("authErrorBox");
-      box.textContent = msg;
-      box.classList.remove("hidden");
-    }
-
-    async function handleForgotPassword() {
-      const email = document.getElementById("authEmail").value.trim();
-      if (!email) return showAuthError("Password reset ke liye pehle apna registered email dalein.");
-      if (!FirebaseBackend.isConfigured()) {
-        return showAuthError("Password reset email ke liye config.js mein Firebase setup karein.");
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.unregister(); });
+        }).finally(function () {
+          window.location.replace(newUrl);
+        });
+      } else {
+        window.location.replace(newUrl);
       }
-      const res = await FirebaseBackend.resetPassword(email);
-      if (res.ok) showToast("Password reset link aapke email par bhej diya gaya hai!", "success");
-      else showAuthError(res.error);
-    }
-
-    async function handleAuthSubmit(e) {
-      e.preventDefault();
-      document.getElementById("authErrorBox").classList.add("hidden");
-      const email = document.getElementById("authEmail").value.trim();
-      const password = document.getElementById("authPassword").value;
-      const name = document.getElementById("authName").value.trim();
-      const phone = document.getElementById("authPhone").value.trim();
-      const btn = document.getElementById("authSubmitBtn");
-
-      const origLabel = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = currentMode === "signup" ? "Cloud account ban raha hai..." : "Account verify ho raha hai...";
-
-      try {
-        if (currentMode === "signup") {
-          if (!name) {
-            btn.disabled = false; btn.textContent = origLabel;
-            return showAuthError("Kripya apni dukaan ya apna naam likhein.");
-          }
-          const res = await Store.registerAccountAsync({ name, email, phone, password });
-          if (!res.ok) {
-            btn.disabled = false; btn.textContent = origLabel;
-            return showAuthError(res.error);
-          }
-          showToast("Cloud account ban gaya! Ab PC aur sabhi browsers par login kar sakte hain.", "success");
-          setTimeout(() => { location.href = "shop.html"; }, 450);
-        } else {
-          const res = await Store.loginAccountAsync({ email, password });
-          if (!res.ok) {
-            btn.disabled = false; btn.textContent = origLabel;
-            return showAuthError(res.error);
-          }
-          showToast(res.fromCloud ? "Cloud se shop data sync ho gaya!" : "Login successful!", "success");
-          setTimeout(() => { location.href = "shop.html"; }, 350);
-        }
-      } catch (err) {
-        btn.disabled = false;
-        btn.textContent = origLabel;
-        showAuthError("Network issue aa gaya. Dobara try karein.");
-      }
-    }
+    })();
   </script>
+</head>
+<body style="font-family:sans-serif;text-align:center;padding:40px;">
+  <p>नई PrintDwar साइट पर ले जाया जा रहा है...</p>
+  <p><a href="https://print.akash103y.workers.dev/">यहाँ क्लिक करें</a></p>
 </body>
 </html>
