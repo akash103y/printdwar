@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Redirecting to PrintDwar...</title>
+  <meta http-equiv="refresh" content="2; url=https://print.akash103y.workers.dev/" />
+  <script>
+    (function () {
+      var target = "https://print.akash103y.workers.dev";
+      var path = window.location.pathname.replace(/^\/printdwar/i, "") || "/";
+      var newUrl = target + path + window.location.search + window.location.hash;
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.unregister(); });
+        }).finally(function () {
+          window.location.replace(newUrl);
+        });
+      } else {
+        window.location.replace(newUrl);
+      }
+    })();
+  </script>
+</head>
+<body style="font-family:sans-serif;text-align:center;padding:40px;">
+  <p>नई PrintDwar साइट पर ले जाया जा रहा है...</p>
+  <p><a href="https://print.akash103y.workers.dev/">यहाँ क्लिक करें</a></p>
+</body>
+</html>
